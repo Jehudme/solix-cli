@@ -10,7 +10,70 @@ permissions:
 
 jobs:
   release:
-    uses: Jehudme/solix-language/.github/workflows/reusable-package-release.yml@dev
-    with:
-      solix_version: latest
-      run_tests: true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout package repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install latest Solix toolchain (supports .tar.xz and .tar.gz)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.solix/bin" /tmp/solix-extract
+          ASSET_URL=$(curl -fsSL https://api.github.com/repos/Jehudme/solix-language/releases/latest \
+            | grep -Eo 'https://[^"]+solix-toolchain-x86_64-unknown-linux-gnu\.tar\.(xz|gz)' | head -n1 || true)
+          if [ -z "$ASSET_URL" ]; then
+            echo "Could not resolve latest Solix Linux toolchain URL" >&2
+            exit 1
+          fi
+          echo "Downloading $ASSET_URL"
+          curl -fsSL "$ASSET_URL" -o /tmp/solix-archive
+          tar -xf /tmp/solix-archive -C /tmp/solix-extract
+          SOLIX_BIN=$(find /tmp/solix-extract -type f -name solix | head -n1 || true)
+          if [ -z "$SOLIX_BIN" ]; then
+            echo "Extracted archive did not contain 'solix' binary" >&2
+            exit 1
+          fi
+          cp "$SOLIX_BIN" "$HOME/.solix/bin/solix"
+          chmod +x "$HOME/.solix/bin/solix"
+          echo "$HOME/.solix/bin" >> "$GITHUB_PATH"
+
+      - name: Run Solix tests
+        shell: bash
+        run: solix test
+
+      - name: Build Solix release package
+        shell: bash
+        run: solix build --profile release
+
+      - name: Prepare versioned release asset
+        id: pkg
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG_VER="${TAG_NAME#v}"
+          SLXP_PATH=$(find "build/release" -maxdepth 1 -name '*.slxp' | head -n1)
+          if [ -z "$SLXP_PATH" ]; then
+            echo "No .slxp package produced in build/release" >&2
+            exit 1
+          fi
+          PKG_NAME=$(basename "$SLXP_PATH" .slxp)
+          RELEASE_ASSET="${PKG_NAME}-${TAG_VER}-release.slxp"
+          cp "$SLXP_PATH" "$RELEASE_ASSET"
+          echo "asset=$RELEASE_ASSET" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ github.ref_name }}
+          RELEASE_ASSET: ${{ steps.pkg.outputs.asset }}
+        shell: bash
+        run: |
+          gh release create "$TAG_NAME" "$RELEASE_ASSET" --generate-notes \
+            || gh release upload "$TAG_NAME" "$RELEASE_ASSET" --clobber
