@@ -3,7 +3,7 @@ vars:
     - src
   dependencies: &dependencies
     solix:
-      version: "4.0.0"
+      version: "4.0.1"
       profile: release
       visibility: public
       github: "Jehudme/solix-standart"
