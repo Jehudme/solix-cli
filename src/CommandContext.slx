@@ -1,0 +1,342 @@
+package solix_cli;
+
+import solix.collections.List;
+import solix.core.StringBuilder;
+
+public class CliMapEntry {
+    public string key;
+    public string value;
+
+    public CliMapEntry(string entry_key, string entry_value) {
+        this.key = entry_key;
+        this.value = entry_value;
+    }
+}
+
+public class CliMap {
+    private List<CliMapEntry> entries;
+
+    public CliMap() {
+        this.entries = new List<CliMapEntry>();
+    }
+
+    private int32 index_of(string lookup_key) {
+        int32 idx = 0;
+        while (idx < this.entries.size()) {
+            CliMapEntry entry = this.entries.get(idx);
+            if (entry.key == lookup_key) {
+                return idx;
+            }
+            idx = idx + 1;
+        }
+        return -1;
+    }
+
+    public int32 size() {
+        return this.entries.size();
+    }
+
+    public bool contains_key(string lookup_key) {
+        return this.index_of(lookup_key) >= 0;
+    }
+
+    public void put(string entry_key, string entry_value) {
+        int32 existing = this.index_of(entry_key);
+        if (existing >= 0) {
+            CliMapEntry entry = this.entries.get(existing);
+            entry.value = entry_value;
+            return;
+        }
+        this.entries.add(new CliMapEntry(entry_key, entry_value));
+    }
+
+    public string get(string lookup_key) {
+        return this.get_or_default(lookup_key, "");
+    }
+
+    public string get_or_default(string lookup_key, string fallback) {
+        int32 existing = this.index_of(lookup_key);
+        if (existing >= 0) {
+            return this.entries.get(existing).value;
+        }
+        return fallback;
+    }
+
+    public List<string> keys() {
+        List<string> result = new List<string>();
+        int32 idx = 0;
+        while (idx < this.entries.size()) {
+            result.add(this.entries.get(idx).key);
+            idx = idx + 1;
+        }
+        return result;
+    }
+
+    public List<string> values() {
+        List<string> result = new List<string>();
+        int32 idx = 0;
+        while (idx < this.entries.size()) {
+            result.add(this.entries.get(idx).value);
+            idx = idx + 1;
+        }
+        return result;
+    }
+}
+
+public class ArgValueSlot {
+    public string id;
+    public bool is_present;
+    public bool is_explicit;
+    public string str_val;
+    public int32 int_val;
+    public int64 long_val;
+    public float64 float_val;
+    public bool bool_val;
+    public int32 count_val;
+    public List<string> list_val;
+    public CliMap map_val;
+
+    public ArgValueSlot(string arg_id) {
+        this.id = arg_id;
+        this.is_present = false;
+        this.is_explicit = false;
+        this.str_val = "";
+        this.int_val = 0;
+        this.long_val = 0L;
+        this.float_val = 0.0;
+        this.bool_val = false;
+        this.count_val = 0;
+        this.list_val = null;
+        this.map_val = null;
+    }
+}
+
+public class CommandContext {
+    public string command_name;
+    public string command_path;
+    public string raw_input;
+    public List<string> raw_args;
+    public List<string> extra_positionals;
+
+    private List<ArgValueSlot> slots;
+    private StringBuilder output_buffer;
+    private StringBuilder error_buffer;
+
+    public CommandContext(
+        string cmd_name,
+        string cmd_path,
+        string raw_line,
+        List<string> args_list
+    ) {
+        this.command_name = cmd_name;
+        this.command_path = cmd_path;
+        this.raw_input = raw_line;
+        this.raw_args = args_list;
+        this.extra_positionals = new List<string>();
+        this.slots = new List<ArgValueSlot>();
+        this.output_buffer = new StringBuilder();
+        this.error_buffer = new StringBuilder();
+    }
+
+    private ArgValueSlot find_slot(string arg_id) {
+        int32 idx = 0;
+        while (idx < this.slots.size()) {
+            ArgValueSlot slot = this.slots.get(idx);
+            if (slot.id == arg_id) {
+                return slot;
+            }
+            idx = idx + 1;
+        }
+        return null;
+    }
+
+    private ArgValueSlot get_or_create_slot(string arg_id) {
+        ArgValueSlot existing = this.find_slot(arg_id);
+        if (existing != null) {
+            return existing;
+        }
+        ArgValueSlot created = new ArgValueSlot(arg_id);
+        this.slots.add(created);
+        return created;
+    }
+
+    public void mark_present(string arg_id, bool is_explicit) {
+        ArgValueSlot slot = this.get_or_create_slot(arg_id);
+        slot.is_present = true;
+        if (is_explicit) {
+            slot.is_explicit = true;
+        }
+    }
+
+    public bool has(string arg_id) {
+        ArgValueSlot slot = this.find_slot(arg_id);
+        return slot != null && slot.is_present;
+    }
+
+    public bool was_explicit(string arg_id) {
+        ArgValueSlot slot = this.find_slot(arg_id);
+        return slot != null && slot.is_explicit;
+    }
+
+    public void set_string(string arg_id, string val) {
+        ArgValueSlot slot = this.get_or_create_slot(arg_id);
+        slot.str_val = val;
+    }
+
+    public void set_int(string arg_id, int32 val) {
+        ArgValueSlot slot = this.get_or_create_slot(arg_id);
+        slot.int_val = val;
+        slot.long_val = (int64)val;
+    }
+
+    public void set_long(string arg_id, int64 val) {
+        ArgValueSlot slot = this.get_or_create_slot(arg_id);
+        slot.long_val = val;
+    }
+
+    public void set_float(string arg_id, float64 val) {
+        ArgValueSlot slot = this.get_or_create_slot(arg_id);
+        slot.float_val = val;
+    }
+
+    public void set_bool(string arg_id, bool val) {
+        ArgValueSlot slot = this.get_or_create_slot(arg_id);
+        slot.bool_val = val;
+    }
+
+    public void set_count(string arg_id, int32 val) {
+        ArgValueSlot slot = this.get_or_create_slot(arg_id);
+        slot.count_val = val;
+    }
+
+    public int32 increment_count(string arg_id) {
+        ArgValueSlot slot = this.get_or_create_slot(arg_id);
+        slot.count_val = slot.count_val + 1;
+        slot.bool_val = slot.count_val > 0;
+        return slot.count_val;
+    }
+
+    public void add_list_item(string arg_id, string item) {
+        ArgValueSlot slot = this.get_or_create_slot(arg_id);
+        if (slot.list_val == null) {
+            slot.list_val = new List<string>();
+        }
+        slot.list_val.add(item);
+    }
+
+    public void ensure_list(string arg_id) {
+        ArgValueSlot slot = this.get_or_create_slot(arg_id);
+        if (slot.list_val == null) {
+            slot.list_val = new List<string>();
+        }
+    }
+
+    public void put_map_entry(string arg_id, string entry_key, string entry_value) {
+        ArgValueSlot slot = this.get_or_create_slot(arg_id);
+        if (slot.map_val == null) {
+            slot.map_val = new CliMap();
+        }
+        slot.map_val.put(entry_key, entry_value);
+    }
+
+    public void ensure_map(string arg_id) {
+        ArgValueSlot slot = this.get_or_create_slot(arg_id);
+        if (slot.map_val == null) {
+            slot.map_val = new CliMap();
+        }
+    }
+
+    public string get_string(string arg_id) {
+        ArgValueSlot slot = this.find_slot(arg_id);
+        if (slot != null) {
+            return slot.str_val;
+        }
+        return "";
+    }
+
+    public string get_path(string arg_id) {
+        return this.get_string(arg_id);
+    }
+
+    public int32 get_int(string arg_id) {
+        ArgValueSlot slot = this.find_slot(arg_id);
+        if (slot != null) {
+            return slot.int_val;
+        }
+        return 0;
+    }
+
+    public int64 get_long(string arg_id) {
+        ArgValueSlot slot = this.find_slot(arg_id);
+        if (slot != null) {
+            return slot.long_val;
+        }
+        return 0L;
+    }
+
+    public float64 get_float(string arg_id) {
+        ArgValueSlot slot = this.find_slot(arg_id);
+        if (slot != null) {
+            return slot.float_val;
+        }
+        return 0.0;
+    }
+
+    public bool get_bool(string arg_id) {
+        ArgValueSlot slot = this.find_slot(arg_id);
+        if (slot != null) {
+            return slot.bool_val;
+        }
+        return false;
+    }
+
+    public int32 get_count(string arg_id) {
+        ArgValueSlot slot = this.find_slot(arg_id);
+        if (slot != null) {
+            return slot.count_val;
+        }
+        return 0;
+    }
+
+    public List<string> get_list(string arg_id) {
+        ArgValueSlot slot = this.find_slot(arg_id);
+        if (slot != null && slot.list_val != null) {
+            return slot.list_val;
+        }
+        return new List<string>();
+    }
+
+    public CliMap get_map(string arg_id) {
+        ArgValueSlot slot = this.find_slot(arg_id);
+        if (slot != null && slot.map_val != null) {
+            return slot.map_val;
+        }
+        return new CliMap();
+    }
+
+    public string get_map_value(string arg_id, string entry_key, string fallback) {
+        return this.get_map(arg_id).get_or_default(entry_key, fallback);
+    }
+
+    public void reply(string line) {
+        if (this.output_buffer.length() > 0) {
+            this.output_buffer.append_char('\n');
+        }
+        this.output_buffer.append(line);
+    }
+
+    public void reply_error(string line) {
+        if (this.error_buffer.length() > 0) {
+            this.error_buffer.append_char('\n');
+        }
+        this.error_buffer.append(line);
+    }
+
+    public string get_output() {
+        return this.output_buffer.to_string().data;
+    }
+
+    public string get_error_output() {
+        return this.error_buffer.to_string().data;
+    }
+}

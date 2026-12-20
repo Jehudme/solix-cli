@@ -1,0 +1,472 @@
+package solix_cli;
+
+import solix.collections.List;
+import solix.core.String;
+import solix.core.StringBuilder;
+
+public class LexResult {
+    public bool ok;
+    public List<string> tokens;
+    public string error;
+
+    public LexResult(bool is_ok, List<string> token_list, string error_message) {
+        this.ok = is_ok;
+        this.tokens = token_list;
+        this.error = error_message;
+    }
+
+    public static LexResult success(List<string> token_list) {
+        return new LexResult(true, token_list, "");
+    }
+
+    public static LexResult failure(string error_message) {
+        return new LexResult(false, new List<string>(), error_message);
+    }
+}
+
+public class KeyValueResult {
+    public bool ok;
+    public string key;
+    public string value;
+
+    public KeyValueResult(bool is_ok, string parsed_key, string parsed_value) {
+        this.ok = is_ok;
+        this.key = parsed_key;
+        this.value = parsed_value;
+    }
+}
+
+public class CliLexer {
+    public static bool is_whitespace(char ch) {
+        return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r';
+    }
+
+    public static LexResult tokenize(string input) {
+        List<string> tokens = new List<string>();
+        if (input == null) {
+            return LexResult::success(tokens);
+        }
+        int32 length = input.length;
+        int32 idx = 0;
+        while (idx < length) {
+            while (idx < length && CliLexer::is_whitespace(input[idx])) {
+                idx = idx + 1;
+            }
+            if (idx >= length) {
+                break;
+            }
+
+            StringBuilder current = new StringBuilder();
+            bool has_token = false;
+            bool in_single = false;
+            bool in_double = false;
+
+            while (idx < length) {
+                char ch = input[idx];
+                if (!in_single && !in_double && CliLexer::is_whitespace(ch)) {
+                    break;
+                }
+                if (in_single) {
+                    if (ch == '\'') {
+                        in_single = false;
+                    } else {
+                        current.append_char(ch);
+                    }
+                    has_token = true;
+                    idx = idx + 1;
+                } else if (in_double) {
+                    if (ch == '\\' && idx + 1 < length) {
+                        char next_ch = input[idx + 1];
+                        if (next_ch == 'n') {
+                            current.append_char('\n');
+                        } else if (next_ch == 't') {
+                            current.append_char('\t');
+                        } else if (next_ch == 'r') {
+                            current.append_char('\r');
+                        } else {
+                            current.append_char(next_ch);
+                        }
+                        idx = idx + 2;
+                    } else if (ch == '"') {
+                        in_double = false;
+                        idx = idx + 1;
+                    } else {
+                        current.append_char(ch);
+                        idx = idx + 1;
+                    }
+                    has_token = true;
+                } else {
+                    if (ch == '\'') {
+                        in_single = true;
+                        has_token = true;
+                        idx = idx + 1;
+                    } else if (ch == '"') {
+                        in_double = true;
+                        has_token = true;
+                        idx = idx + 1;
+                    } else if (ch == '\\' && idx + 1 < length) {
+                        current.append_char(input[idx + 1]);
+                        has_token = true;
+                        idx = idx + 2;
+                    } else {
+                        current.append_char(ch);
+                        has_token = true;
+                        idx = idx + 1;
+                    }
+                }
+            }
+
+            if (in_single || in_double) {
+                return LexResult::failure("Unclosed quote in command input");
+            }
+            if (has_token) {
+                tokens.add(current.to_string().data);
+            }
+        }
+        return LexResult::success(tokens);
+    }
+
+    public static bool str_eq(string left, string right) {
+        if (left == null && right == null) {
+            return true;
+        }
+        if (left == null || right == null) {
+            return false;
+        }
+        return left == right;
+    }
+
+    public static bool starts_with(string text, string prefix) {
+        if (text == null || prefix == null) {
+            return false;
+        }
+        if (prefix.length > text.length) {
+            return false;
+        }
+        int32 idx = 0;
+        while (idx < prefix.length) {
+            if (text[idx] != prefix[idx]) {
+                return false;
+            }
+            idx = idx + 1;
+        }
+        return true;
+    }
+
+    public static bool ends_with(string text, string suffix) {
+        if (text == null || suffix == null) {
+            return false;
+        }
+        if (suffix.length > text.length) {
+            return false;
+        }
+        int32 offset = text.length - suffix.length;
+        int32 idx = 0;
+        while (idx < suffix.length) {
+            if (text[offset + idx] != suffix[idx]) {
+                return false;
+            }
+            idx = idx + 1;
+        }
+        return true;
+    }
+
+    public static string substring(string text, int32 start_idx, int32 end_idx) {
+        if (text == null) {
+            return "";
+        }
+        if (start_idx < 0) {
+            start_idx = 0;
+        }
+        if (end_idx > text.length) {
+            end_idx = text.length;
+        }
+        if (start_idx >= end_idx) {
+            return "";
+        }
+        StringBuilder builder = new StringBuilder();
+        int32 idx = start_idx;
+        while (idx < end_idx) {
+            builder.append_char(text[idx]);
+            idx = idx + 1;
+        }
+        return builder.to_string().data;
+    }
+
+    public static int32 index_of_char(string text, char target) {
+        if (text == null) {
+            return -1;
+        }
+        int32 idx = 0;
+        while (idx < text.length) {
+            if (text[idx] == target) {
+                return idx;
+            }
+            idx = idx + 1;
+        }
+        return -1;
+    }
+
+    public static string to_lower(string text) {
+        if (text == null) {
+            return "";
+        }
+        return new String(text).to_lower().data;
+    }
+
+    public static string char_to_str(char ch) {
+        StringBuilder builder = new StringBuilder();
+        builder.append_char(ch);
+        return builder.to_string().data;
+    }
+
+    public static List<string> split_by_char(string text, char delimiter) {
+        List<string> parts = new List<string>();
+        if (text == null || text.length == 0) {
+            return parts;
+        }
+        int32 start_idx = 0;
+        int32 idx = 0;
+        while (idx < text.length) {
+            if (text[idx] == delimiter) {
+                parts.add(CliLexer::substring(text, start_idx, idx));
+                start_idx = idx + 1;
+            }
+            idx = idx + 1;
+        }
+        parts.add(CliLexer::substring(text, start_idx, text.length));
+        return parts;
+    }
+
+    public static KeyValueResult parse_key_value(string text) {
+        int32 eq_idx = CliLexer::index_of_char(text, '=');
+        if (eq_idx <= 0) {
+            return new KeyValueResult(false, "", "");
+        }
+        string parsed_key = CliLexer::substring(text, 0, eq_idx);
+        string parsed_value = CliLexer::substring(text, eq_idx + 1, text.length);
+        return new KeyValueResult(true, parsed_key, parsed_value);
+    }
+
+    public static bool is_digit(char ch) {
+        return ch >= '0' && ch <= '9';
+    }
+
+    // Detects tokens like "-1", "-12.5", "+3", ".5", "-.5" so negative numbers
+    // are parsed as positional values instead of unknown short flags.
+    public static bool is_numeric_token(string token) {
+        if (token == null || token.length == 0) {
+            return false;
+        }
+        int32 idx = 0;
+        if (token[0] == '-' || token[0] == '+') {
+            if (token.length == 1) {
+                return false;
+            }
+            idx = 1;
+        }
+        bool seen_digit = false;
+        bool seen_dot = false;
+        bool seen_exp = false;
+        while (idx < token.length) {
+            char ch = token[idx];
+            if (CliLexer::is_digit(ch)) {
+                seen_digit = true;
+            } else if (ch == '.' && !seen_dot && !seen_exp) {
+                seen_dot = true;
+            } else if ((ch == 'e' || ch == 'E') && seen_digit && !seen_exp) {
+                seen_exp = true;
+                seen_digit = false;
+                if (idx + 1 < token.length && (token[idx + 1] == '+' || token[idx + 1] == '-')) {
+                    idx = idx + 1;
+                }
+            } else {
+                return false;
+            }
+            idx = idx + 1;
+        }
+        return seen_digit;
+    }
+
+    public static bool try_parse_long(string text, int64[] out_value) {
+        if (text == null || text.length == 0) {
+            return false;
+        }
+        int32 idx = 0;
+        bool negative = false;
+        if (text[0] == '-' || text[0] == '+') {
+            negative = text[0] == '-';
+            idx = 1;
+            if (idx >= text.length) {
+                return false;
+            }
+        }
+        // Accumulate as negative to handle i64::MIN (-9223372036854775808) without overflow.
+        int64 limit = negative ? (-9223372036854775807L - 1L) : -9223372036854775807L;
+        int64 mult_min = limit / 10L;
+        int64 acc = 0L;
+        while (idx < text.length) {
+            char ch = text[idx];
+            if (ch < '0' || ch > '9') {
+                return false;
+            }
+            int64 digit = (int64)((int32)ch - (int32)'0');
+            if (acc < mult_min) {
+                return false;
+            }
+            acc = acc * 10L;
+            if (acc < limit + digit) {
+                return false;
+            }
+            acc = acc - digit;
+            idx = idx + 1;
+        }
+        out_value[0] = negative ? acc : -acc;
+        return true;
+    }
+
+    public static bool try_parse_int(string text, int32[] out_value) {
+        int64[] box = new int64[1];
+        if (!CliLexer::try_parse_long(text, box)) {
+            return false;
+        }
+        int64 parsed = box[0];
+        if (parsed < -2147483648L || parsed > 2147483647L) {
+            return false;
+        }
+        out_value[0] = (int32)parsed;
+        return true;
+    }
+
+    public static bool try_parse_float(string text, float64[] out_value) {
+        if (!CliLexer::is_numeric_token(text)) {
+            return false;
+        }
+        int32 idx = 0;
+        bool negative = false;
+        if (text[0] == '-' || text[0] == '+') {
+            negative = text[0] == '-';
+            idx = 1;
+        }
+        float64 result = 0.0;
+        while (idx < text.length && CliLexer::is_digit(text[idx])) {
+            result = result * 10.0 + (float64)((int32)text[idx] - (int32)'0');
+            idx = idx + 1;
+        }
+        if (idx < text.length && text[idx] == '.') {
+            idx = idx + 1;
+            float64 frac = 0.1;
+            while (idx < text.length && CliLexer::is_digit(text[idx])) {
+                result = result + (float64)((int32)text[idx] - (int32)'0') * frac;
+                frac = frac * 0.1;
+                idx = idx + 1;
+            }
+        }
+        if (idx < text.length && (text[idx] == 'e' || text[idx] == 'E')) {
+            idx = idx + 1;
+            bool exp_neg = false;
+            if (idx < text.length && (text[idx] == '-' || text[idx] == '+')) {
+                exp_neg = text[idx] == '-';
+                idx = idx + 1;
+            }
+            int32 exp_val = 0;
+            while (idx < text.length && CliLexer::is_digit(text[idx])) {
+                exp_val = exp_val * 10 + ((int32)text[idx] - (int32)'0');
+                idx = idx + 1;
+            }
+            float64 factor = 1.0;
+            int32 step = 0;
+            while (step < exp_val) {
+                factor = factor * 10.0;
+                step = step + 1;
+            }
+            if (exp_neg) {
+                result = result / factor;
+            } else {
+                result = result * factor;
+            }
+        }
+        out_value[0] = negative ? -result : result;
+        return true;
+    }
+
+    public static bool try_parse_bool(string text, bool[] out_value) {
+        if (text == null) {
+            return false;
+        }
+        string lowered = CliLexer::to_lower(text);
+        if (lowered == "true" || lowered == "1" || lowered == "yes" || lowered == "y" || lowered == "on") {
+            out_value[0] = true;
+            return true;
+        }
+        if (lowered == "false" || lowered == "0" || lowered == "no" || lowered == "n" || lowered == "off") {
+            out_value[0] = false;
+            return true;
+        }
+        return false;
+    }
+
+    public static int32 levenshtein(string source, string target) {
+        if (source == null) {
+            return target == null ? 0 : target.length;
+        }
+        if (target == null) {
+            return source.length;
+        }
+        int32 source_len = source.length;
+        int32 target_len = target.length;
+        if (source_len == 0) {
+            return target_len;
+        }
+        if (target_len == 0) {
+            return source_len;
+        }
+
+        int32[] prev = new int32[target_len + 1];
+        int32[] curr = new int32[target_len + 1];
+        int32 col = 0;
+        while (col <= target_len) {
+            prev[col] = col;
+            col = col + 1;
+        }
+
+        int32 row = 1;
+        while (row <= source_len) {
+            curr[0] = row;
+            col = 1;
+            while (col <= target_len) {
+                int32 cost = source[row - 1] == target[col - 1] ? 0 : 1;
+                int32 del_cost = prev[col] + 1;
+                int32 ins_cost = curr[col - 1] + 1;
+                int32 sub_cost = prev[col - 1] + cost;
+                int32 best = del_cost < ins_cost ? del_cost : ins_cost;
+                if (sub_cost < best) {
+                    best = sub_cost;
+                }
+                curr[col] = best;
+                col = col + 1;
+            }
+            int32[] swap = prev;
+            prev = curr;
+            curr = swap;
+            row = row + 1;
+        }
+        return prev[target_len];
+    }
+
+    public static string find_closest_match(string needle, List<string> candidates, int32 max_distance) {
+        string best_match = "";
+        int32 best_dist = max_distance + 1;
+        int32 idx = 0;
+        while (idx < candidates.size()) {
+            string candidate = candidates.get(idx);
+            int32 dist = CliLexer::levenshtein(needle, candidate);
+            if (dist < best_dist) {
+                best_dist = dist;
+                best_match = candidate;
+            }
+            idx = idx + 1;
+        }
+        return best_match;
+    }
+}

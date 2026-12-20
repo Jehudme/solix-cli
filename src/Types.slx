@@ -1,0 +1,127 @@
+package solix_cli;
+
+import solix.collections.List;
+
+public enum ArgKind {
+    StringKind,
+    IntKind,
+    LongKind,
+    FloatKind,
+    BoolKind,
+    FlagKind,
+    PathKind,
+    ListKind,
+    MapKind
+}
+
+public enum ArgAction {
+    SetValue,
+    SetTrue,
+    SetFalse,
+    Count,
+    Append,
+    MapPut
+}
+
+public enum PathCheck {
+    AnyPath,
+    MustExist,
+    MustBeFile,
+    MustBeDirectory
+}
+
+public class ArgGroup {
+    public string name;
+    public List<string> member_ids;
+    public bool mutually_exclusive;
+    public bool required_one;
+
+    public ArgGroup(string group_name) {
+        this.name = group_name;
+        this.member_ids = new List<string>();
+        this.mutually_exclusive = true;
+        this.required_one = false;
+    }
+
+    public ArgGroup add(string arg_id) {
+        this.member_ids.add(arg_id);
+        return this;
+    }
+
+    public ArgGroup exclusive(bool is_exclusive) {
+        this.mutually_exclusive = is_exclusive;
+        return this;
+    }
+
+    public ArgGroup require_one(bool is_required) {
+        this.required_one = is_required;
+        return this;
+    }
+}
+
+public class CliResult {
+    public bool ok;
+    public bool executed;
+    public bool help_shown;
+    public bool version_shown;
+    public string command_path;
+    public string output;
+    public string error;
+    public int32 exit_code;
+    public CommandContext context;
+
+    public CliResult() {
+        this.ok = true;
+        this.executed = false;
+        this.help_shown = false;
+        this.version_shown = false;
+        this.command_path = "";
+        this.output = "";
+        this.error = "";
+        this.exit_code = 0;
+        this.context = null;
+    }
+
+    public static CliResult success(string cmd_path, CommandContext ctx, bool did_execute) {
+        CliResult result = new CliResult();
+        result.ok = true;
+        result.executed = did_execute;
+        result.command_path = cmd_path;
+        result.context = ctx;
+        if (ctx != null) {
+            result.output = ctx.get_output();
+            result.error = ctx.get_error_output();
+        }
+        result.exit_code = 0;
+        return result;
+    }
+
+    public static CliResult help_result(string cmd_path, string help_text) {
+        CliResult result = new CliResult();
+        result.ok = true;
+        result.help_shown = true;
+        result.command_path = cmd_path;
+        result.output = help_text;
+        result.exit_code = 0;
+        return result;
+    }
+
+    public static CliResult version_result(string cmd_path, string version_text) {
+        CliResult result = new CliResult();
+        result.ok = true;
+        result.version_shown = true;
+        result.command_path = cmd_path;
+        result.output = version_text;
+        result.exit_code = 0;
+        return result;
+    }
+
+    public static CliResult failure(string cmd_path, string error_message, int32 code) {
+        CliResult result = new CliResult();
+        result.ok = false;
+        result.command_path = cmd_path;
+        result.error = error_message;
+        result.exit_code = code;
+        return result;
+    }
+}

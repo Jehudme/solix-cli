@@ -1,0 +1,280 @@
+package solix_cli;
+
+import solix.collections.List;
+import solix.core.StringBuilder;
+
+public class CommandApp {
+    public string app_name;
+    public string app_about;
+    public string app_version;
+    public string command_prefix;
+    public List<Command> commands;
+    public void(*)(CommandContext) fallback_handler;
+
+    public CommandApp(string name) {
+        this.app_name = name;
+        this.app_about = "";
+        this.app_version = "";
+        this.command_prefix = "";
+        this.commands = new List<Command>();
+        this.fallback_handler = null;
+    }
+
+    public CommandApp about(string description) {
+        this.app_about = description;
+        return this;
+    }
+
+    public CommandApp version(string ver) {
+        this.app_version = ver;
+        return this;
+    }
+
+    public CommandApp prefix(string pfx) {
+        this.command_prefix = pfx;
+        return this;
+    }
+
+    public CommandApp register(Command cmd) {
+        this.commands.add(cmd);
+        return this;
+    }
+
+    public CommandApp on_execute(void(*)(CommandContext) handler) {
+        this.fallback_handler = handler;
+        return this;
+    }
+
+    public Command find_command(string candidate) {
+        int32 idx = 0;
+        while (idx < this.commands.size()) {
+            Command cmd = this.commands.get(idx);
+            if (cmd.matches_name(candidate)) {
+                return cmd;
+            }
+            idx = idx + 1;
+        }
+        return null;
+    }
+
+    private List<string> collect_command_names() {
+        List<string> names = new List<string>();
+        int32 idx = 0;
+        while (idx < this.commands.size()) {
+            Command cmd = this.commands.get(idx);
+            names.add(cmd.name);
+            int32 a_idx = 0;
+            while (a_idx < cmd.aliases.size()) {
+                names.add(cmd.aliases.get(a_idx));
+                a_idx = a_idx + 1;
+            }
+            idx = idx + 1;
+        }
+        return names;
+    }
+
+    public CliResult dispatch(string line) {
+        if (line == null) {
+            return CliResult::failure(this.app_name, "Empty command input", 2);
+        }
+        string input = line;
+        if (this.command_prefix.length > 0) {
+            if (!CliLexer::starts_with(input, this.command_prefix)) {
+                return CliResult::failure(
+                    this.app_name,
+                    "Command must start with '" + this.command_prefix + "'",
+                    2
+                );
+            }
+            input = CliLexer::substring(input, this.command_prefix.length, input.length);
+        }
+        LexResult lex = CliLexer::tokenize(input);
+        if (!lex.ok) {
+            return CliResult::failure(this.app_name, lex.error, 2);
+        }
+        return this.dispatch_internal(lex.tokens, line);
+    }
+
+    public CliResult dispatch_args(string[] args) {
+        List<string> list = new List<string>();
+        if (args != null) {
+            int32 idx = 0;
+            while (idx < args.length) {
+                list.add(args[idx]);
+                idx = idx + 1;
+            }
+        }
+        return this.dispatch_internal(list, "");
+    }
+
+    public CliResult dispatch_list(List<string> args) {
+        if (args == null) {
+            return this.dispatch_internal(new List<string>(), "");
+        }
+        return this.dispatch_internal(args, "");
+    }
+
+    private CliResult dispatch_internal(List<string> tokens, string raw_input) {
+        if (tokens.size() == 0) {
+            if (this.fallback_handler != null) {
+                CommandContext ctx = new CommandContext(this.app_name, this.app_name, raw_input, tokens);
+                this.fallback_handler(ctx);
+                return CliResult::success(this.app_name, ctx, true);
+            }
+            return CliResult::help_result(this.app_name, this.render_help());
+        }
+
+        string first = tokens.get(0);
+        if (first == "--help" || first == "-h" || first == "help") {
+            if (tokens.size() >= 2) {
+                Command target = this.find_command(tokens.get(1));
+                if (target != null) {
+                    return CliResult::help_result(target.name, target.render_help(target.name));
+                }
+            }
+            return CliResult::help_result(this.app_name, this.render_help());
+        }
+        if ((first == "--version" || first == "-v" || first == "version") && this.app_version.length > 0) {
+            return CliResult::version_result(this.app_name, this.app_name + " " + this.app_version);
+        }
+
+        Command cmd = this.find_command(first);
+        if (cmd == null) {
+            string closest = CliLexer::find_closest_match(first, this.collect_command_names(), 2);
+            string msg = "Unknown command '" + first + "'";
+            if (closest.length > 0) {
+                msg = msg + ". Did you mean '" + closest + "'?";
+            }
+            return CliResult::failure(this.app_name, msg, 2);
+        }
+        return cmd.parse_and_execute(tokens, 1, cmd.name, raw_input, this.app_version);
+    }
+
+    public List<string> complete(string partial_line) {
+        List<string> suggestions = new List<string>();
+        if (partial_line == null) {
+            return suggestions;
+        }
+        string input = partial_line;
+        if (this.command_prefix.length > 0 && CliLexer::starts_with(input, this.command_prefix)) {
+            input = CliLexer::substring(input, this.command_prefix.length, input.length);
+        }
+        bool trailing_space = input.length > 0 && CliLexer::is_whitespace(input[input.length - 1]);
+        LexResult lex = CliLexer::tokenize(input);
+        if (!lex.ok) {
+            return suggestions;
+        }
+
+        if (lex.tokens.size() == 0 || (lex.tokens.size() == 1 && !trailing_space)) {
+            string stem = lex.tokens.size() == 1 ? lex.tokens.get(0) : "";
+            int32 idx = 0;
+            while (idx < this.commands.size()) {
+                Command cmd = this.commands.get(idx);
+                if (CliLexer::starts_with(cmd.name, stem)) {
+                    suggestions.add(cmd.name);
+                }
+                int32 a_idx = 0;
+                while (a_idx < cmd.aliases.size()) {
+                    string alias_name = cmd.aliases.get(a_idx);
+                    if (CliLexer::starts_with(alias_name, stem)) {
+                        suggestions.add(alias_name);
+                    }
+                    a_idx = a_idx + 1;
+                }
+                idx = idx + 1;
+            }
+            return suggestions;
+        }
+
+        Command active = this.find_command(lex.tokens.get(0));
+        if (active == null) {
+            return suggestions;
+        }
+        int32 cursor = 1;
+        while (cursor < lex.tokens.size()) {
+            bool is_last = cursor + 1 == lex.tokens.size();
+            if (is_last && !trailing_space) {
+                break;
+            }
+            Command child = active.find_subcommand(lex.tokens.get(cursor));
+            if (child == null) {
+                break;
+            }
+            active = child;
+            cursor = cursor + 1;
+        }
+
+        string stem = trailing_space ? "" : lex.tokens.get(lex.tokens.size() - 1);
+        if (CliLexer::starts_with(stem, "--")) {
+            string flag_stem = CliLexer::substring(stem, 2, stem.length);
+            int32 a_idx = 0;
+            while (a_idx < active.args.size()) {
+                Arg arg = active.args.get(a_idx);
+                if (CliLexer::starts_with(arg.long_flag, flag_stem)) {
+                    suggestions.add("--" + arg.long_flag);
+                }
+                int32 al_idx = 0;
+                while (al_idx < arg.aliases.size()) {
+                    string al_name = arg.aliases.get(al_idx);
+                    if (CliLexer::starts_with(al_name, flag_stem)) {
+                        suggestions.add("--" + al_name);
+                    }
+                    al_idx = al_idx + 1;
+                }
+                a_idx = a_idx + 1;
+            }
+            return suggestions;
+        }
+
+        int32 s_idx = 0;
+        while (s_idx < active.subcommands.size()) {
+            Command sub = active.subcommands.get(s_idx);
+            if (CliLexer::starts_with(sub.name, stem)) {
+                suggestions.add(sub.name);
+            }
+            s_idx = s_idx + 1;
+        }
+        return suggestions;
+    }
+
+    public string render_help() {
+        StringBuilder sb = new StringBuilder();
+        sb.append(this.app_name);
+        if (this.app_version.length > 0) {
+            sb.append(" ");
+            sb.append(this.app_version);
+        }
+        sb.append_char('\n');
+        if (this.app_about.length > 0) {
+            sb.append(this.app_about);
+            sb.append_char('\n');
+        }
+        sb.append("\nCommands:\n");
+        int32 idx = 0;
+        while (idx < this.commands.size()) {
+            Command cmd = this.commands.get(idx);
+            sb.append("  ");
+            sb.append(this.command_prefix);
+            sb.append(cmd.name);
+            if (cmd.aliases.size() > 0) {
+                sb.append(" (aliases: ");
+                int32 a_idx = 0;
+                while (a_idx < cmd.aliases.size()) {
+                    if (a_idx > 0) {
+                        sb.append(", ");
+                    }
+                    sb.append(cmd.aliases.get(a_idx));
+                    a_idx = a_idx + 1;
+                }
+                sb.append(")");
+            }
+            if (cmd.about_text.length > 0) {
+                sb.append(" - ");
+                sb.append(cmd.about_text);
+            }
+            sb.append_char('\n');
+            idx = idx + 1;
+        }
+        return sb.to_string().data;
+    }
+}

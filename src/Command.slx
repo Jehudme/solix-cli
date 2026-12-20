@@ -1,0 +1,849 @@
+package solix_cli;
+
+import solix.collections.List;
+import solix.core.StringBuilder;
+import solix.io.Directory;
+import solix.io.File;
+
+public class Command {
+    public string name;
+    public string about_text;
+    public string version_text;
+    public List<string> aliases;
+    public List<Arg> args;
+    public List<Command> subcommands;
+    public List<ArgGroup> groups;
+    public bool subcommand_required;
+    public bool allow_extra_positionals;
+    public void(*)(CommandContext) handler;
+
+    public Command(string cmd_name) {
+        this.name = cmd_name;
+        this.about_text = "";
+        this.version_text = "";
+        this.aliases = new List<string>();
+        this.args = new List<Arg>();
+        this.subcommands = new List<Command>();
+        this.groups = new List<ArgGroup>();
+        this.subcommand_required = false;
+        this.allow_extra_positionals = false;
+        this.handler = null;
+    }
+
+    public Command about(string description) {
+        this.about_text = description;
+        return this;
+    }
+
+    public Command version(string ver) {
+        this.version_text = ver;
+        return this;
+    }
+
+    public Command add_alias(string alias_name) {
+        this.aliases.add(alias_name);
+        return this;
+    }
+
+    public Command arg(Arg argument) {
+        this.args.add(argument);
+        return this;
+    }
+
+    public Command subcommand(Command child) {
+        this.subcommands.add(child);
+        return this;
+    }
+
+    public Command group(ArgGroup grp) {
+        this.groups.add(grp);
+        return this;
+    }
+
+    public Command require_subcommand(bool is_required) {
+        this.subcommand_required = is_required;
+        return this;
+    }
+
+    public Command allow_extras(bool allowed) {
+        this.allow_extra_positionals = allowed;
+        return this;
+    }
+
+    public Command on_execute(void(*)(CommandContext) exec_handler) {
+        this.handler = exec_handler;
+        return this;
+    }
+
+    public bool matches_name(string candidate) {
+        if (candidate == this.name) {
+            return true;
+        }
+        int32 idx = 0;
+        while (idx < this.aliases.size()) {
+            if (this.aliases.get(idx) == candidate) {
+                return true;
+            }
+            idx = idx + 1;
+        }
+        return false;
+    }
+
+    public Command find_subcommand(string candidate) {
+        int32 idx = 0;
+        while (idx < this.subcommands.size()) {
+            Command child = this.subcommands.get(idx);
+            if (child.matches_name(candidate)) {
+                return child;
+            }
+            idx = idx + 1;
+        }
+        return null;
+    }
+
+    public Arg find_arg_by_id(string arg_id) {
+        int32 idx = 0;
+        while (idx < this.args.size()) {
+            Arg current = this.args.get(idx);
+            if (current.id == arg_id) {
+                return current;
+            }
+            idx = idx + 1;
+        }
+        return null;
+    }
+
+    public Arg find_by_long(string flag_name) {
+        int32 idx = 0;
+        while (idx < this.args.size()) {
+            Arg current = this.args.get(idx);
+            if (current.matches_long(flag_name)) {
+                return current;
+            }
+            idx = idx + 1;
+        }
+        return null;
+    }
+
+    public Arg find_by_short(string flag_char) {
+        int32 idx = 0;
+        while (idx < this.args.size()) {
+            Arg current = this.args.get(idx);
+            if (current.matches_short(flag_char)) {
+                return current;
+            }
+            idx = idx + 1;
+        }
+        return null;
+    }
+
+    private List<string> collect_long_flag_names() {
+        List<string> names = new List<string>();
+        int32 idx = 0;
+        while (idx < this.args.size()) {
+            Arg current = this.args.get(idx);
+            if (current.long_flag.length > 0) {
+                names.add(current.long_flag);
+            }
+            int32 alias_idx = 0;
+            while (alias_idx < current.aliases.size()) {
+                names.add(current.aliases.get(alias_idx));
+                alias_idx = alias_idx + 1;
+            }
+            if (current.is_negatable && current.long_flag.length > 0) {
+                names.add("no-" + current.long_flag);
+            }
+            idx = idx + 1;
+        }
+        names.add("help");
+        if (this.version_text.length > 0) {
+            names.add("version");
+        }
+        return names;
+    }
+
+    private List<string> collect_subcommand_names() {
+        List<string> names = new List<string>();
+        int32 idx = 0;
+        while (idx < this.subcommands.size()) {
+            Command child = this.subcommands.get(idx);
+            names.add(child.name);
+            int32 alias_idx = 0;
+            while (alias_idx < child.aliases.size()) {
+                names.add(child.aliases.get(alias_idx));
+                alias_idx = alias_idx + 1;
+            }
+            idx = idx + 1;
+        }
+        return names;
+    }
+
+    private string apply_and_validate(
+        Arg spec,
+        string raw_val,
+        CommandContext ctx,
+        bool is_explicit
+    ) {
+        if (spec.action_kind == ArgAction::SetTrue) {
+            if (is_explicit) {
+                ctx.set_bool(spec.id, true);
+            } else {
+                bool[] def_bool = new bool[1];
+                if (CliLexer::try_parse_bool(raw_val, def_bool)) {
+                    ctx.set_bool(spec.id, def_bool[0]);
+                } else {
+                    ctx.set_bool(spec.id, false);
+                }
+            }
+            ctx.mark_present(spec.id, is_explicit);
+            return "";
+        }
+        if (spec.action_kind == ArgAction::SetFalse) {
+            if (is_explicit) {
+                ctx.set_bool(spec.id, false);
+            } else {
+                bool[] def_bool = new bool[1];
+                if (CliLexer::try_parse_bool(raw_val, def_bool)) {
+                    ctx.set_bool(spec.id, def_bool[0]);
+                } else {
+                    ctx.set_bool(spec.id, true);
+                }
+            }
+            ctx.mark_present(spec.id, is_explicit);
+            return "";
+        }
+        if (spec.action_kind == ArgAction::Count) {
+            if (is_explicit) {
+                ctx.increment_count(spec.id);
+                ctx.mark_present(spec.id, true);
+            } else {
+                int32[] count_box = new int32[1];
+                if (CliLexer::try_parse_int(raw_val, count_box)) {
+                    ctx.set_count(spec.id, count_box[0]);
+                    ctx.set_bool(spec.id, count_box[0] > 0);
+                } else {
+                    ctx.set_count(spec.id, 0);
+                    ctx.set_bool(spec.id, false);
+                }
+                ctx.mark_present(spec.id, false);
+            }
+            return "";
+        }
+
+        if (spec.kind == ArgKind::ListKind) {
+            if (spec.has_delimiter) {
+                List<string> split_items = CliLexer::split_by_char(raw_val, spec.list_delimiter);
+                int32 s_idx = 0;
+                while (s_idx < split_items.size()) {
+                    string item_val = split_items.get(s_idx);
+                    string err = Command::validate_scalar_string(spec, item_val);
+                    if (err.length > 0) {
+                        return err;
+                    }
+                    ctx.add_list_item(spec.id, item_val);
+                    s_idx = s_idx + 1;
+                }
+            } else {
+                string err = Command::validate_scalar_string(spec, raw_val);
+                if (err.length > 0) {
+                    return err;
+                }
+                ctx.add_list_item(spec.id, raw_val);
+            }
+            ctx.mark_present(spec.id, is_explicit);
+            return "";
+        }
+
+        if (spec.kind == ArgKind::MapKind) {
+            KeyValueResult kv = CliLexer::parse_key_value(raw_val);
+            if (!kv.ok) {
+                return "Invalid map entry '" + raw_val + "' for '--" + spec.long_flag + "': expected KEY=VALUE";
+            }
+            if (spec.custom_validator != null) {
+                string custom_err = spec.custom_validator(raw_val);
+                if (custom_err.length > 0) {
+                    return "Invalid value for '--" + spec.long_flag + "': " + custom_err;
+                }
+            }
+            ctx.put_map_entry(spec.id, kv.key, kv.value);
+            ctx.mark_present(spec.id, is_explicit);
+            return "";
+        }
+
+        if (spec.kind == ArgKind::IntKind) {
+            int32[] out_int = new int32[1];
+            if (!CliLexer::try_parse_int(raw_val, out_int)) {
+                return "Invalid int32 '" + raw_val + "' for '" + spec.id + "'";
+            }
+            int32 parsed_int = out_int[0];
+            if (spec.has_int_range) {
+                int64 widened = (int64)parsed_int;
+                if (widened < spec.min_int || widened > spec.max_int) {
+                    return "Value " + raw_val + " for '" + spec.id + "' out of range [" + spec.min_int + ", " + spec.max_int + "]";
+                }
+            }
+            if (spec.allowed_choices.size() > 0 && !spec.has_choice(raw_val)) {
+                return "Invalid choice '" + raw_val + "' for '" + spec.id + "'";
+            }
+            if (spec.custom_validator != null) {
+                string custom_err = spec.custom_validator(raw_val);
+                if (custom_err.length > 0) {
+                    return "Invalid value for '" + spec.id + "': " + custom_err;
+                }
+            }
+            ctx.set_int(spec.id, parsed_int);
+            ctx.set_string(spec.id, raw_val);
+            ctx.mark_present(spec.id, is_explicit);
+            return "";
+        }
+
+        if (spec.kind == ArgKind::LongKind) {
+            int64[] out_long = new int64[1];
+            if (!CliLexer::try_parse_long(raw_val, out_long)) {
+                return "Invalid int64 '" + raw_val + "' for '" + spec.id + "'";
+            }
+            int64 parsed_long = out_long[0];
+            if (spec.has_int_range && (parsed_long < spec.min_int || parsed_long > spec.max_int)) {
+                return "Value " + raw_val + " for '" + spec.id + "' out of range [" + spec.min_int + ", " + spec.max_int + "]";
+            }
+            if (spec.allowed_choices.size() > 0 && !spec.has_choice(raw_val)) {
+                return "Invalid choice '" + raw_val + "' for '" + spec.id + "'";
+            }
+            if (spec.custom_validator != null) {
+                string custom_err = spec.custom_validator(raw_val);
+                if (custom_err.length > 0) {
+                    return "Invalid value for '" + spec.id + "': " + custom_err;
+                }
+            }
+            ctx.set_long(spec.id, parsed_long);
+            ctx.set_string(spec.id, raw_val);
+            ctx.mark_present(spec.id, is_explicit);
+            return "";
+        }
+
+        if (spec.kind == ArgKind::FloatKind) {
+            float64[] out_float = new float64[1];
+            if (!CliLexer::try_parse_float(raw_val, out_float)) {
+                return "Invalid number '" + raw_val + "' for '" + spec.id + "'";
+            }
+            float64 parsed_float = out_float[0];
+            if (spec.has_float_range && (parsed_float < spec.min_float || parsed_float > spec.max_float)) {
+                return "Value " + raw_val + " for '" + spec.id + "' out of range [" + spec.min_float + ", " + spec.max_float + "]";
+            }
+            if (spec.allowed_choices.size() > 0 && !spec.has_choice(raw_val)) {
+                return "Invalid choice '" + raw_val + "' for '" + spec.id + "'";
+            }
+            if (spec.custom_validator != null) {
+                string custom_err = spec.custom_validator(raw_val);
+                if (custom_err.length > 0) {
+                    return "Invalid value for '" + spec.id + "': " + custom_err;
+                }
+            }
+            ctx.set_float(spec.id, parsed_float);
+            ctx.set_string(spec.id, raw_val);
+            ctx.mark_present(spec.id, is_explicit);
+            return "";
+        }
+
+        if (spec.kind == ArgKind::BoolKind || spec.kind == ArgKind::FlagKind) {
+            bool[] out_bool = new bool[1];
+            if (!CliLexer::try_parse_bool(raw_val, out_bool)) {
+                return "Invalid bool '" + raw_val + "' for '" + spec.id + "'";
+            }
+            ctx.set_bool(spec.id, out_bool[0]);
+            ctx.set_string(spec.id, raw_val);
+            ctx.mark_present(spec.id, is_explicit);
+            return "";
+        }
+
+        // StringKind or PathKind
+        string str_err = Command::validate_scalar_string(spec, raw_val);
+        if (str_err.length > 0) {
+            return str_err;
+        }
+        ctx.set_string(spec.id, raw_val);
+        ctx.mark_present(spec.id, is_explicit);
+        return "";
+    }
+
+    private static string validate_scalar_string(Arg spec, string raw_val) {
+        if (spec.has_min_len && raw_val.length < spec.min_length) {
+            return "Value for '" + spec.id + "' must be at least " + spec.min_length + " character(s)";
+        }
+        if (spec.has_max_len && raw_val.length > spec.max_length) {
+            return "Value for '" + spec.id + "' must be at most " + spec.max_length + " character(s)";
+        }
+        if (spec.allowed_choices.size() > 0 && !spec.has_choice(raw_val)) {
+            return "Invalid choice '" + raw_val + "' for '" + spec.id + "'";
+        }
+        if (spec.kind == ArgKind::PathKind) {
+            if (spec.path_mode == PathCheck::MustExist) {
+                if (!File::exists(raw_val) && !Directory::exists(raw_val)) {
+                    return "Path does not exist: '" + raw_val + "' (for '" + spec.id + "')";
+                }
+            } else if (spec.path_mode == PathCheck::MustBeFile) {
+                if (!File::exists(raw_val)) {
+                    return "File does not exist: '" + raw_val + "' (for '" + spec.id + "')";
+                }
+            } else if (spec.path_mode == PathCheck::MustBeDirectory) {
+                if (!Directory::exists(raw_val)) {
+                    return "Directory does not exist: '" + raw_val + "' (for '" + spec.id + "')";
+                }
+            }
+            if (spec.required_extension.length > 0 && !CliLexer::ends_with(raw_val, spec.required_extension)) {
+                return "Path '" + raw_val + "' for '" + spec.id + "' must end with '" + spec.required_extension + "'";
+            }
+        }
+        if (spec.custom_validator != null) {
+            string custom_err = spec.custom_validator(raw_val);
+            if (custom_err.length > 0) {
+                return "Invalid value for '" + spec.id + "': " + custom_err;
+            }
+        }
+        return "";
+    }
+
+    private int32 next_unfilled_positional(CommandContext ctx) {
+        int32 idx = 0;
+        while (idx < this.args.size()) {
+            Arg current = this.args.get(idx);
+            if (current.is_positional && (!ctx.was_explicit(current.id) || current.is_variadic)) {
+                return idx;
+            }
+            idx = idx + 1;
+        }
+        return -1;
+    }
+
+    private string validate_constraints(CommandContext ctx) {
+        int32 idx = 0;
+        while (idx < this.args.size()) {
+            Arg current = this.args.get(idx);
+            if (current.is_required && !ctx.was_explicit(current.id) && !ctx.has(current.id)) {
+                return "Missing required argument '" + current.id + "'";
+            }
+            if (ctx.was_explicit(current.id)) {
+                int32 c_idx = 0;
+                while (c_idx < current.conflict_ids.size()) {
+                    string conflict_id = current.conflict_ids.get(c_idx);
+                    if (ctx.was_explicit(conflict_id)) {
+                        return "Argument '" + current.id + "' cannot be used with '" + conflict_id + "'";
+                    }
+                    c_idx = c_idx + 1;
+                }
+                int32 r_idx = 0;
+                while (r_idx < current.require_ids.size()) {
+                    string req_id = current.require_ids.get(r_idx);
+                    Arg req_arg = this.find_arg_by_id(req_id);
+                    bool satisfied = ctx.was_explicit(req_id);
+                    if (!satisfied && ctx.has(req_id) && req_arg != null) {
+                        if (req_arg.kind != ArgKind::FlagKind || ctx.get_bool(req_id)) {
+                            satisfied = true;
+                        }
+                    }
+                    if (!satisfied) {
+                        return "Argument '" + current.id + "' requires '" + req_id + "'";
+                    }
+                    r_idx = r_idx + 1;
+                }
+            }
+            idx = idx + 1;
+        }
+
+        int32 g_idx = 0;
+        while (g_idx < this.groups.size()) {
+            ArgGroup grp = this.groups.get(g_idx);
+            int32 present_count = 0;
+            string first_seen = "";
+            int32 m_idx = 0;
+            while (m_idx < grp.member_ids.size()) {
+                string member_id = grp.member_ids.get(m_idx);
+                if (ctx.was_explicit(member_id)) {
+                    present_count = present_count + 1;
+                    if (first_seen.length == 0) {
+                        first_seen = member_id;
+                    } else if (grp.mutually_exclusive) {
+                        return "Group '" + grp.name + "': '" + first_seen + "' and '" + member_id + "' are mutually exclusive";
+                    }
+                }
+                m_idx = m_idx + 1;
+            }
+            if (grp.required_one && present_count == 0) {
+                return "Group '" + grp.name + "' requires one of its arguments to be provided";
+            }
+            g_idx = g_idx + 1;
+        }
+
+        return "";
+    }
+
+    public CliResult parse_and_execute(
+        List<string> tokens,
+        int32 start_idx,
+        string full_path,
+        string raw_input,
+        string app_version
+    ) {
+        // Dispatch to matching subcommand when the first token is a subcommand name/alias.
+        if (start_idx < tokens.size()) {
+            string first_tok = tokens.get(start_idx);
+            Command sub = this.find_subcommand(first_tok);
+            if (sub != null) {
+                string child_path = full_path.length > 0 ? full_path + " " + sub.name : sub.name;
+                string child_ver = sub.version_text.length > 0 ? sub.version_text : app_version;
+                return sub.parse_and_execute(tokens, start_idx + 1, child_path, raw_input, child_ver);
+            }
+        }
+
+        CommandContext ctx = new CommandContext(this.name, full_path, raw_input, tokens);
+        bool end_of_options = false;
+        int32 idx = start_idx;
+
+        while (idx < tokens.size()) {
+            string tok = tokens.get(idx);
+
+            if (!end_of_options && tok == "--") {
+                end_of_options = true;
+                idx = idx + 1;
+                continue;
+            }
+
+            if (!end_of_options && (tok == "--help" || tok == "-h")) {
+                return CliResult::help_result(full_path, this.render_help(full_path));
+            }
+            if (!end_of_options && (tok == "--version" || tok == "-v")) {
+                Arg v_short = this.find_by_short("v");
+                Arg v_long = this.find_by_long("version");
+                bool is_user_v = (tok == "-v" && v_short != null) || (tok == "--version" && v_long != null);
+                if (!is_user_v && (this.version_text.length > 0 || app_version.length > 0)) {
+                    string ver_out = this.version_text.length > 0 ? this.version_text : app_version;
+                    return CliResult::version_result(full_path, full_path + " " + ver_out);
+                }
+            }
+
+            if (!end_of_options && CliLexer::starts_with(tok, "--") && tok.length > 2) {
+                string body = CliLexer::substring(tok, 2, tok.length);
+                int32 eq_idx = CliLexer::index_of_char(body, '=');
+                string flag_name = eq_idx >= 0 ? CliLexer::substring(body, 0, eq_idx) : body;
+                bool has_inline = eq_idx >= 0;
+                string inline_val = has_inline ? CliLexer::substring(body, eq_idx + 1, body.length) : "";
+
+                Arg matched = this.find_by_long(flag_name);
+                bool negated = false;
+                if (matched == null && CliLexer::starts_with(flag_name, "no-")) {
+                    string base_name = CliLexer::substring(flag_name, 3, flag_name.length);
+                    Arg base_arg = this.find_by_long(base_name);
+                    if (base_arg != null && base_arg.is_negatable) {
+                        matched = base_arg;
+                        negated = true;
+                    }
+                }
+
+                if (matched == null) {
+                    string closest = CliLexer::find_closest_match(flag_name, this.collect_long_flag_names(), 2);
+                    string msg = "Unknown flag '--" + flag_name + "'";
+                    if (closest.length > 0) {
+                        msg = msg + ". Did you mean '--" + closest + "'?";
+                    }
+                    return CliResult::failure(full_path, msg, 2);
+                }
+
+                if (negated) {
+                    if (has_inline) {
+                        return CliResult::failure(full_path, "Negated flag '--" + flag_name + "' does not accept a value", 2);
+                    }
+                    ctx.set_bool(matched.id, false);
+                    ctx.mark_present(matched.id, true);
+                    idx = idx + 1;
+                    continue;
+                }
+
+                if (!matched.takes_value()) {
+                    if (has_inline) {
+                        return CliResult::failure(full_path, "Flag '--" + flag_name + "' does not accept a value", 2);
+                    }
+                    if (ctx.was_explicit(matched.id) && matched.action_kind != ArgAction::Count) {
+                        return CliResult::failure(full_path, "Duplicate flag '--" + flag_name + "'", 2);
+                    }
+                    string err = this.apply_and_validate(matched, "", ctx, true);
+                    if (err.length > 0) {
+                        return CliResult::failure(full_path, err, 2);
+                    }
+                    idx = idx + 1;
+                    continue;
+                }
+
+                string val_text = inline_val;
+                if (!has_inline) {
+                    if (idx + 1 >= tokens.size()) {
+                        return CliResult::failure(full_path, "Flag '--" + flag_name + "' requires a value", 2);
+                    }
+                    idx = idx + 1;
+                    val_text = tokens.get(idx);
+                }
+
+                if (ctx.was_explicit(matched.id)
+                    && matched.action_kind != ArgAction::Append
+                    && matched.action_kind != ArgAction::MapPut) {
+                    return CliResult::failure(full_path, "Duplicate argument '--" + flag_name + "'", 2);
+                }
+
+                string val_err = this.apply_and_validate(matched, val_text, ctx, true);
+                if (val_err.length > 0) {
+                    return CliResult::failure(full_path, val_err, 2);
+                }
+                idx = idx + 1;
+                continue;
+            }
+
+            if (!end_of_options && tok.length > 1 && tok[0] == '-' && tok[1] != '-') {
+                string first_short = CliLexer::char_to_str(tok[1]);
+                Arg first_arg = this.find_by_short(first_short);
+                if (first_arg == null && CliLexer::is_numeric_token(tok)) {
+                    // Negative number literal (e.g. -12.5): handle as positional below.
+                } else {
+                    if (first_arg == null) {
+                        return CliResult::failure(full_path, "Unknown short flag '-" + first_short + "'", 2);
+                    }
+                    if (!first_arg.takes_value()) {
+                        // Support combined boolean/count short flags like "-rvv"
+                        int32 c_idx = 1;
+                        while (c_idx < tok.length) {
+                            string ch_str = CliLexer::char_to_str(tok[c_idx]);
+                            Arg flag_arg = this.find_by_short(ch_str);
+                            if (flag_arg == null) {
+                                return CliResult::failure(full_path, "Unknown short flag '-" + ch_str + "' in '" + tok + "'", 2);
+                            }
+                            if (flag_arg.takes_value()) {
+                                return CliResult::failure(full_path, "Flag '-" + ch_str + "' requires a value and cannot be combined mid-cluster", 2);
+                            }
+                            if (ctx.was_explicit(flag_arg.id) && flag_arg.action_kind != ArgAction::Count) {
+                                return CliResult::failure(full_path, "Duplicate flag '-" + ch_str + "'", 2);
+                            }
+                            string err = this.apply_and_validate(flag_arg, "", ctx, true);
+                            if (err.length > 0) {
+                                return CliResult::failure(full_path, err, 2);
+                            }
+                            c_idx = c_idx + 1;
+                        }
+                        idx = idx + 1;
+                        continue;
+                    }
+
+                    string val_text = "";
+                    if (tok.length > 2) {
+                        val_text = CliLexer::substring(tok, 2, tok.length);
+                    } else {
+                        if (idx + 1 >= tokens.size()) {
+                            return CliResult::failure(full_path, "Flag '-" + first_short + "' requires a value", 2);
+                        }
+                        idx = idx + 1;
+                        val_text = tokens.get(idx);
+                    }
+
+                    if (ctx.was_explicit(first_arg.id)
+                        && first_arg.action_kind != ArgAction::Append
+                        && first_arg.action_kind != ArgAction::MapPut) {
+                        return CliResult::failure(full_path, "Duplicate argument '-" + first_short + "'", 2);
+                    }
+
+                    string err = this.apply_and_validate(first_arg, val_text, ctx, true);
+                    if (err.length > 0) {
+                        return CliResult::failure(full_path, err, 2);
+                    }
+                    idx = idx + 1;
+                    continue;
+                }
+            }
+
+            // Positional token: fills the first unfilled ordered argument slot.
+            int32 slot_idx = this.next_unfilled_positional(ctx);
+            if (slot_idx < 0) {
+                if (this.subcommands.size() > 0 && idx == start_idx) {
+                    string closest_sub = CliLexer::find_closest_match(tok, this.collect_subcommand_names(), 2);
+                    string msg = "Unknown subcommand '" + tok + "'";
+                    if (closest_sub.length > 0) {
+                        msg = msg + ". Did you mean '" + closest_sub + "'?";
+                    }
+                    return CliResult::failure(full_path, msg, 2);
+                }
+                if (this.allow_extra_positionals) {
+                    ctx.extra_positionals.add(tok);
+                    idx = idx + 1;
+                    continue;
+                }
+                return CliResult::failure(full_path, "Unexpected argument '" + tok + "'", 2);
+            }
+
+            Arg target_arg = this.args.get(slot_idx);
+            string pos_err = this.apply_and_validate(target_arg, tok, ctx, true);
+            if (pos_err.length > 0) {
+                return CliResult::failure(full_path, pos_err, 2);
+            }
+            idx = idx + 1;
+        }
+
+        if (this.subcommand_required && this.subcommands.size() > 0) {
+            return CliResult::failure(full_path, "A subcommand is required. Use --help for usage.", 2);
+        }
+
+        // Apply defaults for any unfilled arguments (and initialize empty lists/maps).
+        int32 d_idx = 0;
+        while (d_idx < this.args.size()) {
+            Arg current = this.args.get(d_idx);
+            if (!ctx.was_explicit(current.id)) {
+                if (current.has_default) {
+                    string def_err = this.apply_and_validate(current, current.default_val, ctx, false);
+                    if (def_err.length > 0) {
+                        return CliResult::failure(full_path, def_err, 2);
+                    }
+                } else if (current.kind == ArgKind::ListKind) {
+                    ctx.ensure_list(current.id);
+                } else if (current.kind == ArgKind::MapKind) {
+                    ctx.ensure_map(current.id);
+                }
+            }
+            d_idx = d_idx + 1;
+        }
+
+        string constraint_err = this.validate_constraints(ctx);
+        if (constraint_err.length > 0) {
+            return CliResult::failure(full_path, constraint_err, 2);
+        }
+
+        bool did_execute = false;
+        if (this.handler != null) {
+            this.handler(ctx);
+            did_execute = true;
+        }
+        return CliResult::success(full_path, ctx, did_execute);
+    }
+
+    public string render_help(string full_path) {
+        StringBuilder sb = new StringBuilder();
+        if (this.about_text.length > 0) {
+            sb.append(this.about_text);
+            sb.append_char('\n');
+        }
+        sb.append("Usage: ");
+        sb.append(full_path.length > 0 ? full_path : this.name);
+        if (this.subcommands.size() > 0) {
+            sb.append(" <COMMAND>");
+        }
+        int32 idx = 0;
+        while (idx < this.args.size()) {
+            Arg current = this.args.get(idx);
+            if (current.is_positional) {
+                sb.append_char(' ');
+                if (current.is_required) {
+                    sb.append("<");
+                    sb.append(current.value_name_text);
+                    if (current.is_variadic) {
+                        sb.append("...");
+                    }
+                    sb.append(">");
+                } else {
+                    sb.append("[");
+                    sb.append(current.value_name_text);
+                    if (current.is_variadic) {
+                        sb.append("...");
+                    }
+                    sb.append("]");
+                }
+            }
+            idx = idx + 1;
+        }
+        sb.append(" [OPTIONS]\n");
+
+        if (this.subcommands.size() > 0) {
+            sb.append("\nCommands:\n");
+            idx = 0;
+            while (idx < this.subcommands.size()) {
+                Command child = this.subcommands.get(idx);
+                sb.append("  ");
+                sb.append(child.name);
+                if (child.aliases.size() > 0) {
+                    sb.append(" (aliases: ");
+                    int32 a_idx = 0;
+                    while (a_idx < child.aliases.size()) {
+                        if (a_idx > 0) {
+                            sb.append(", ");
+                        }
+                        sb.append(child.aliases.get(a_idx));
+                        a_idx = a_idx + 1;
+                    }
+                    sb.append(")");
+                }
+                if (child.about_text.length > 0) {
+                    sb.append(" - ");
+                    sb.append(child.about_text);
+                }
+                sb.append_char('\n');
+                idx = idx + 1;
+            }
+        }
+
+        if (this.args.size() > 0) {
+            sb.append("\nArguments & Options:\n");
+            int32 pos_order = 0;
+            idx = 0;
+            while (idx < this.args.size()) {
+                Arg current = this.args.get(idx);
+                sb.append("  ");
+                if (current.short_flag.length > 0) {
+                    sb.append("-");
+                    sb.append(current.short_flag);
+                    sb.append(", ");
+                }
+                sb.append("--");
+                sb.append(current.long_flag);
+                if (current.aliases.size() > 0) {
+                    int32 a_idx = 0;
+                    while (a_idx < current.aliases.size()) {
+                        sb.append(", --");
+                        sb.append(current.aliases.get(a_idx));
+                        a_idx = a_idx + 1;
+                    }
+                }
+                if (current.takes_value()) {
+                    sb.append(" <");
+                    sb.append(current.value_name_text);
+                    sb.append(">");
+                }
+                if (current.is_positional) {
+                    sb.append(" [pos ");
+                    sb.append_int(pos_order);
+                    sb.append("]");
+                    pos_order = pos_order + 1;
+                }
+                if (current.is_required) {
+                    sb.append(" [required]");
+                }
+                if (current.has_default && current.action_kind != ArgAction::Count) {
+                    sb.append(" [default: ");
+                    sb.append(current.default_val);
+                    sb.append("]");
+                }
+                if (current.allowed_choices.size() > 0) {
+                    sb.append(" [choices: ");
+                    int32 ch_idx = 0;
+                    while (ch_idx < current.allowed_choices.size()) {
+                        if (ch_idx > 0) {
+                            sb.append("|");
+                        }
+                        sb.append(current.allowed_choices.get(ch_idx));
+                        ch_idx = ch_idx + 1;
+                    }
+                    sb.append("]");
+                }
+                if (current.help_text.length > 0) {
+                    sb.append("  ");
+                    sb.append(current.help_text);
+                }
+                sb.append_char('\n');
+                idx = idx + 1;
+            }
+        }
+        return sb.to_string().data;
+    }
+}

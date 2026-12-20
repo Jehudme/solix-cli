@@ -1,0 +1,333 @@
+package solix_cli;
+
+import solix.collections.List;
+
+public class Arg {
+    public string id;
+    public string long_flag;
+    public string short_flag;
+    public List<string> aliases;
+    public string help_text;
+    public string value_name_text;
+    public ArgKind kind;
+    public ArgAction action_kind;
+    public bool is_required;
+    public bool has_default;
+    public string default_val;
+    public bool is_positional;
+    public bool is_negatable;
+    public bool is_variadic;
+    public bool has_delimiter;
+    public char list_delimiter;
+    public List<string> allowed_choices;
+    public bool has_int_range;
+    public int64 min_int;
+    public int64 max_int;
+    public bool has_float_range;
+    public float64 min_float;
+    public float64 max_float;
+    public PathCheck path_mode;
+    public string required_extension;
+    public bool has_min_len;
+    public int32 min_length;
+    public bool has_max_len;
+    public int32 max_length;
+    public List<string> conflict_ids;
+    public List<string> require_ids;
+    public string(*)(string) custom_validator;
+
+    public Arg(string arg_id, ArgKind arg_kind) {
+        this.id = arg_id;
+        this.long_flag = arg_id;
+        this.short_flag = "";
+        this.aliases = new List<string>();
+        this.help_text = "";
+        this.value_name_text = arg_id;
+        this.kind = arg_kind;
+        this.action_kind = ArgAction::SetValue;
+        this.is_required = false;
+        this.has_default = false;
+        this.default_val = "";
+        this.is_positional = true;
+        this.is_negatable = false;
+        this.is_variadic = false;
+        this.has_delimiter = false;
+        this.list_delimiter = ',';
+        this.allowed_choices = new List<string>();
+        this.has_int_range = false;
+        this.min_int = 0L;
+        this.max_int = 0L;
+        this.has_float_range = false;
+        this.min_float = 0.0;
+        this.max_float = 0.0;
+        this.path_mode = PathCheck::AnyPath;
+        this.required_extension = "";
+        this.has_min_len = false;
+        this.min_length = 0;
+        this.has_max_len = false;
+        this.max_length = 0;
+        this.conflict_ids = new List<string>();
+        this.require_ids = new List<string>();
+        this.custom_validator = null;
+    }
+
+    public static Arg string_arg(string arg_id) {
+        return new Arg(arg_id, ArgKind::StringKind);
+    }
+
+    public static Arg int_arg(string arg_id) {
+        return new Arg(arg_id, ArgKind::IntKind);
+    }
+
+    public static Arg long_arg(string arg_id) {
+        return new Arg(arg_id, ArgKind::LongKind);
+    }
+
+    public static Arg float_arg(string arg_id) {
+        return new Arg(arg_id, ArgKind::FloatKind);
+    }
+
+    public static Arg bool_arg(string arg_id) {
+        return new Arg(arg_id, ArgKind::BoolKind);
+    }
+
+    public static Arg flag(string arg_id) {
+        Arg arg = new Arg(arg_id, ArgKind::FlagKind);
+        arg.action_kind = ArgAction::SetTrue;
+        arg.is_positional = false;
+        arg.has_default = true;
+        arg.default_val = "false";
+        return arg;
+    }
+
+    public static Arg count_flag(string arg_id) {
+        Arg arg = new Arg(arg_id, ArgKind::FlagKind);
+        arg.action_kind = ArgAction::Count;
+        arg.is_positional = false;
+        arg.has_default = true;
+        arg.default_val = "0";
+        return arg;
+    }
+
+    public static Arg path_arg(string arg_id) {
+        return new Arg(arg_id, ArgKind::PathKind);
+    }
+
+    public static Arg list_arg(string arg_id) {
+        Arg arg = new Arg(arg_id, ArgKind::ListKind);
+        arg.action_kind = ArgAction::Append;
+        return arg;
+    }
+
+    public static Arg map_arg(string arg_id) {
+        Arg arg = new Arg(arg_id, ArgKind::MapKind);
+        arg.action_kind = ArgAction::MapPut;
+        arg.is_positional = false;
+        arg.value_name_text = "KEY=VALUE";
+        return arg;
+    }
+
+    public Arg short_name(char ch) {
+        this.short_flag = CliLexer::char_to_str(ch);
+        return this;
+    }
+
+    public Arg short_str(string ch_str) {
+        this.short_flag = ch_str;
+        return this;
+    }
+
+    public Arg long_name(string flag_name) {
+        this.long_flag = flag_name;
+        return this;
+    }
+
+    public Arg add_alias(string alias_name) {
+        this.aliases.add(alias_name);
+        return this;
+    }
+
+    public Arg help(string text) {
+        this.help_text = text;
+        return this;
+    }
+
+    public Arg value_name(string label) {
+        this.value_name_text = label;
+        return this;
+    }
+
+    public Arg required(bool flag_required) {
+        this.is_required = flag_required;
+        return this;
+    }
+
+    public Arg default_value(string val) {
+        this.has_default = true;
+        this.default_val = val;
+        return this;
+    }
+
+    public Arg positional(bool allowed) {
+        this.is_positional = allowed;
+        return this;
+    }
+
+    public Arg flag_only() {
+        this.is_positional = false;
+        return this;
+    }
+
+    public Arg negatable(bool allowed) {
+        this.is_negatable = allowed;
+        return this;
+    }
+
+    public Arg variadic(bool enabled) {
+        this.is_variadic = enabled;
+        return this;
+    }
+
+    public Arg delimiter(char delim) {
+        this.has_delimiter = true;
+        this.list_delimiter = delim;
+        return this;
+    }
+
+    public Arg action(ArgAction act) {
+        this.action_kind = act;
+        return this;
+    }
+
+    public Arg choice(string option) {
+        this.allowed_choices.add(option);
+        return this;
+    }
+
+    public Arg choices(string[] options) {
+        int32 idx = 0;
+        while (idx < options.length) {
+            this.allowed_choices.add(options[idx]);
+            idx = idx + 1;
+        }
+        return this;
+    }
+
+    public Arg range_int(int64 min_val, int64 max_val) {
+        this.has_int_range = true;
+        this.min_int = min_val;
+        this.max_int = max_val;
+        return this;
+    }
+
+    public Arg range_float(float64 min_val, float64 max_val) {
+        this.has_float_range = true;
+        this.min_float = min_val;
+        this.max_float = max_val;
+        return this;
+    }
+
+    public Arg path_check(PathCheck mode) {
+        this.path_mode = mode;
+        return this;
+    }
+
+    public Arg exists() {
+        this.path_mode = PathCheck::MustExist;
+        return this;
+    }
+
+    public Arg is_file() {
+        this.path_mode = PathCheck::MustBeFile;
+        return this;
+    }
+
+    public Arg is_dir() {
+        this.path_mode = PathCheck::MustBeDirectory;
+        return this;
+    }
+
+    public Arg extension(string ext) {
+        this.required_extension = ext;
+        return this;
+    }
+
+    public Arg min_len(int32 min_chars) {
+        this.has_min_len = true;
+        this.min_length = min_chars;
+        return this;
+    }
+
+    public Arg max_len(int32 max_chars) {
+        this.has_max_len = true;
+        this.max_length = max_chars;
+        return this;
+    }
+
+    public Arg non_empty() {
+        this.has_min_len = true;
+        if (this.min_length < 1) {
+            this.min_length = 1;
+        }
+        return this;
+    }
+
+    public Arg conflicts_with(string other_id) {
+        this.conflict_ids.add(other_id);
+        return this;
+    }
+
+    public Arg requires(string other_id) {
+        this.require_ids.add(other_id);
+        return this;
+    }
+
+    public Arg validator(string(*)(string) fn_check) {
+        this.custom_validator = fn_check;
+        return this;
+    }
+
+    public bool takes_value() {
+        return !(this.action_kind == ArgAction::SetTrue
+            || this.action_kind == ArgAction::SetFalse
+            || this.action_kind == ArgAction::Count);
+    }
+
+    public bool is_numeric_kind() {
+        return this.kind == ArgKind::IntKind
+            || this.kind == ArgKind::LongKind
+            || this.kind == ArgKind::FloatKind;
+    }
+
+    public bool matches_long(string candidate) {
+        if (candidate == this.long_flag) {
+            return true;
+        }
+        int32 idx = 0;
+        while (idx < this.aliases.size()) {
+            if (this.aliases.get(idx) == candidate) {
+                return true;
+            }
+            idx = idx + 1;
+        }
+        return false;
+    }
+
+    public bool matches_short(string candidate) {
+        return this.short_flag.length > 0 && this.short_flag == candidate;
+    }
+
+    public bool has_choice(string candidate) {
+        if (this.allowed_choices.size() == 0) {
+            return true;
+        }
+        int32 idx = 0;
+        while (idx < this.allowed_choices.size()) {
+            if (this.allowed_choices.get(idx) == candidate) {
+                return true;
+            }
+            idx = idx + 1;
+        }
+        return false;
+    }
+}

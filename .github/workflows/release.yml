@@ -1,0 +1,16 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    uses: Jehudme/solix-language/.github/workflows/reusable-package-release.yml@dev
+    with:
+      solix_version: latest
+      run_tests: true

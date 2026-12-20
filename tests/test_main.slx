@@ -1,0 +1,438 @@
+package solix_cli.tests;
+
+import solix.collections.List;
+import solix.core.Exception;
+import solix.core.String;
+import solix.io.Console;
+import solix_cli.*;
+
+public class TestRunner {
+    private static int32 s_passed = 0;
+    private static int32 s_failed = 0;
+
+    private static void check(bool condition, string label) {
+        if (condition) {
+            TestRunner::s_passed = TestRunner::s_passed + 1;
+        } else {
+            TestRunner::s_failed = TestRunner::s_failed + 1;
+            Console::println("[FAIL] " + label);
+            throw new Exception("[FAIL] " + label);
+        }
+    }
+
+    private static void check_eq_str(string actual, string expected, string label) {
+        if (actual == expected) {
+            TestRunner::s_passed = TestRunner::s_passed + 1;
+        } else {
+            TestRunner::s_failed = TestRunner::s_failed + 1;
+            string msg = "[FAIL] " + label + " | expected='" + expected + "' actual='" + actual + "'";
+            Console::println(msg);
+            throw new Exception(msg);
+        }
+    }
+
+    private static void check_eq_int(int32 actual, int32 expected, string label) {
+        if (actual == expected) {
+            TestRunner::s_passed = TestRunner::s_passed + 1;
+        } else {
+            TestRunner::s_failed = TestRunner::s_failed + 1;
+            string msg = "[FAIL] " + label + " | expected=" + expected + " actual=" + actual;
+            Console::println(msg);
+            throw new Exception(msg);
+        }
+    }
+
+    private static void check_eq_float(float64 actual, float64 expected, string label) {
+        float64 diff = actual - expected;
+        if (diff < 0.0) {
+            diff = -diff;
+        }
+        if (diff < 0.0001) {
+            TestRunner::s_passed = TestRunner::s_passed + 1;
+        } else {
+            TestRunner::s_failed = TestRunner::s_failed + 1;
+            string msg = "[FAIL] " + label + " | expected=" + expected + " actual=" + actual;
+            Console::println(msg);
+            throw new Exception(msg);
+        }
+    }
+
+    private static bool contains_str(string haystack, string needle) {
+        if (haystack == null || needle == null) {
+            return false;
+        }
+        return new String(haystack).contains(needle);
+    }
+
+    private static void test_lexer_quotes_escapes_and_errors() {
+        LexResult ok_res = CliLexer::tokenize("say \"hello world\" 'single quoted' a\\ b \"line\\nbreak\" \"\"");
+        TestRunner::check(ok_res.ok, "lexer ok");
+        TestRunner::check_eq_int(ok_res.tokens.size(), 6, "lexer token count");
+        TestRunner::check_eq_str(ok_res.tokens.get(0), "say", "lexer tok 0");
+        TestRunner::check_eq_str(ok_res.tokens.get(1), "hello world", "lexer double quotes");
+        TestRunner::check_eq_str(ok_res.tokens.get(2), "single quoted", "lexer single quotes");
+        TestRunner::check_eq_str(ok_res.tokens.get(3), "a b", "lexer backslash space");
+        TestRunner::check_eq_str(ok_res.tokens.get(4), "line\nbreak", "lexer escape newline");
+        TestRunner::check_eq_str(ok_res.tokens.get(5), "", "lexer empty quoted");
+
+        LexResult bad_res = CliLexer::tokenize("say \"unclosed");
+        TestRunner::check(!bad_res.ok, "lexer rejects unclosed double quote");
+        LexResult bad_single = CliLexer::tokenize("say 'unclosed");
+        TestRunner::check(!bad_single.ok, "lexer rejects unclosed single quote");
+
+        TestRunner::check(CliLexer::is_numeric_token("-12.5"), "numeric negative float");
+        TestRunner::check(CliLexer::is_numeric_token("+42"), "numeric positive int");
+        TestRunner::check(CliLexer::is_numeric_token(".5"), "numeric leading dot");
+        TestRunner::check(CliLexer::is_numeric_token("1e-3"), "numeric scientific");
+        TestRunner::check(!CliLexer::is_numeric_token("-r"), "short flag not numeric");
+        TestRunner::check(!CliLexer::is_numeric_token("-"), "single dash not numeric");
+    }
+
+    private static void test_ordered_args_and_flag_override() {
+        CommandApp app = new CommandApp("solixcube").prefix("/").version("1.0.0");
+        app.register(
+            new Command("tp")
+                .add_alias("teleport")
+                .about("Teleport player")
+                .arg(Arg::float_arg("x").short_name('x').required(true).help("X coord"))
+                .arg(Arg::float_arg("y").short_name('y').required(true).help("Y coord"))
+                .arg(Arg::float_arg("z").short_name('z').required(true).help("Z coord"))
+                .arg(Arg::flag("relative").short_name('r').add_alias("rel").help("Relative offset"))
+                .on_execute((CommandContext ctx) => {
+                    ctx.reply(
+                        "tp:" + ctx.get_float("x") + "," + ctx.get_float("y") + "," + ctx.get_float("z") + "," + ctx.get_bool("relative")
+                    );
+                })
+        );
+
+        // Pure positional order with negative numbers
+        CliResult r1 = app.dispatch("/tp 10 64 -20.5");
+        TestRunner::check(r1.ok && r1.executed, "tp positional ok");
+        TestRunner::check_eq_float(r1.context.get_float("x"), 10.0, "tp pos x");
+        TestRunner::check_eq_float(r1.context.get_float("y"), 64.0, "tp pos y");
+        TestRunner::check_eq_float(r1.context.get_float("z"), -20.5, "tp pos negative z");
+        TestRunner::check(!r1.context.get_bool("relative"), "tp pos relative default false");
+
+        // Flag overrides last slot, remaining positionals fill x then y
+        CliResult r2 = app.dispatch("/tp --z 30 10 20 -r");
+        TestRunner::check(r2.ok && r2.executed, "tp override z ok");
+        TestRunner::check_eq_float(r2.context.get_float("x"), 10.0, "tp override x");
+        TestRunner::check_eq_float(r2.context.get_float("y"), 20.0, "tp override y");
+        TestRunner::check_eq_float(r2.context.get_float("z"), 30.0, "tp override z");
+        TestRunner::check(r2.context.get_bool("relative"), "tp override relative");
+
+        // Flag in middle + command alias + arg alias + inline =
+        CliResult r3 = app.dispatch("/teleport 1 --z=3 2 --rel");
+        TestRunner::check(r3.ok && r3.executed, "teleport alias ok");
+        TestRunner::check_eq_float(r3.context.get_float("x"), 1.0, "teleport x");
+        TestRunner::check_eq_float(r3.context.get_float("y"), 2.0, "teleport y");
+        TestRunner::check_eq_float(r3.context.get_float("z"), 3.0, "teleport z");
+        TestRunner::check(r3.context.get_bool("relative"), "teleport rel alias");
+
+        // Prefix enforcement
+        CliResult r_no_pfx = app.dispatch("tp 1 2 3");
+        TestRunner::check(!r_no_pfx.ok, "missing prefix rejected");
+
+        // Missing required slot
+        CliResult r_missing = app.dispatch("/tp 1 2");
+        TestRunner::check(!r_missing.ok, "missing required z rejected");
+        TestRunner::check(TestRunner::contains_str(r_missing.error, "z"), "missing required mentions z");
+
+        // State isolation across repeated dispatches
+        CliResult r4 = app.dispatch("/tp 5 6 7");
+        TestRunner::check(r4.ok && !r4.context.get_bool("relative"), "state isolated between calls");
+    }
+
+    private static void test_subcommands_and_aliases() {
+        CommandApp app = new CommandApp("tool").about("Demo tool").version("2.1.0");
+        Command world_cmd = new Command("world")
+            .add_alias("w")
+            .about("World management")
+            .require_subcommand(true)
+            .subcommand(
+                new Command("save")
+                    .add_alias("s")
+                    .about("Save world")
+                    .arg(Arg::flag("force").short_name('f').help("Force save"))
+                    .on_execute((CommandContext ctx) => {
+                        ctx.reply("saved:" + ctx.get_bool("force"));
+                    })
+            )
+            .subcommand(
+                new Command("load")
+                    .arg(Arg::string_arg("name").required(true))
+                    .on_execute((CommandContext ctx) => {
+                        ctx.reply("loaded:" + ctx.get_string("name"));
+                    })
+            );
+        app.register(world_cmd);
+
+        CliResult r_missing = app.dispatch("world");
+        TestRunner::check(!r_missing.ok, "require_subcommand enforced");
+
+        CliResult r_save = app.dispatch("w s -f");
+        TestRunner::check(r_save.ok && r_save.executed, "nested subcommand alias ok");
+        TestRunner::check_eq_str(r_save.command_path, "world save", "command_path canonical");
+        TestRunner::check_eq_str(r_save.output, "saved:true", "subcommand reply output");
+
+        CliResult r_load = app.dispatch("world load \"my world\"");
+        TestRunner::check(r_load.ok && r_load.executed, "subcommand quoted arg ok");
+        TestRunner::check_eq_str(r_load.output, "loaded:my world", "quoted subcommand reply");
+
+        CliResult r_typo = app.dispatch("world sav");
+        TestRunner::check(!r_typo.ok, "subcommand typo fails");
+        TestRunner::check(TestRunner::contains_str(r_typo.error, "save"), "subcommand fuzzy suggestion");
+    }
+
+    private static void test_types_defaults_ranges_choices_and_validator() {
+        CommandApp app = new CommandApp("cfg");
+        app.register(
+            new Command("set")
+                .arg(Arg::int_arg("port").short_name('p').default_value("25565").range_int(1L, 65535L))
+                .arg(Arg::long_arg("seed").default_value("1234567890123"))
+                .arg(Arg::float_arg("scale").range_float(0.1, 10.0).default_value("1.5"))
+                .arg(Arg::bool_arg("pvp").default_value("true"))
+                .arg(Arg::string_arg("mode").choice("survival").choice("creative").default_value("survival"))
+                .arg(Arg::string_arg("name").flag_only().long_name("name").non_empty().max_len(12))
+                .arg(
+                    Arg::string_arg("code")
+                        .flag_only()
+                        .validator((string val) => {
+                            if (CliLexer::starts_with(val, "ok_")) {
+                                return "";
+                            }
+                            return "must start with ok_";
+                        })
+                )
+                .on_execute((CommandContext ctx) => {
+                    ctx.reply("ok");
+                })
+        );
+
+        CliResult r_def = app.dispatch("set");
+        TestRunner::check(r_def.ok, "defaults ok");
+        TestRunner::check_eq_int(r_def.context.get_int("port"), 25565, "default port");
+        TestRunner::check(!r_def.context.was_explicit("port"), "default not explicit");
+        TestRunner::check(r_def.context.get_long("seed") == 1234567890123L, "default long");
+        TestRunner::check_eq_float(r_def.context.get_float("scale"), 1.5, "default float");
+        TestRunner::check(r_def.context.get_bool("pvp"), "default bool true");
+        TestRunner::check_eq_str(r_def.context.get_string("mode"), "survival", "default choice");
+
+        CliResult r_bad_port = app.dispatch("set --port 70000");
+        TestRunner::check(!r_bad_port.ok, "port range max rejected");
+
+        CliResult r_bad_int = app.dispatch("set -p abc");
+        TestRunner::check(!r_bad_int.ok, "invalid int rejected");
+
+        CliResult r_bad_float = app.dispatch("set --scale 99.0");
+        TestRunner::check(!r_bad_float.ok, "float range max rejected");
+
+        CliResult r_bad_choice = app.dispatch("set --mode adventure");
+        TestRunner::check(!r_bad_choice.ok, "invalid choice rejected");
+
+        CliResult r_bad_bool = app.dispatch("set --pvp maybe");
+        TestRunner::check(!r_bad_bool.ok, "invalid bool rejected");
+
+        CliResult r_empty_name = app.dispatch("set --name \"\"");
+        TestRunner::check(!r_empty_name.ok, "non_empty rejected");
+
+        CliResult r_long_name = app.dispatch("set --name superlongnamehere");
+        TestRunner::check(!r_long_name.ok, "max_len rejected");
+
+        CliResult r_bad_custom = app.dispatch("set --code nope");
+        TestRunner::check(!r_bad_custom.ok, "custom validator rejected");
+        TestRunner::check(TestRunner::contains_str(r_bad_custom.error, "ok_"), "custom validator msg");
+
+        CliResult r_good_custom = app.dispatch("set --code ok_yes -p8080 --pvp no --mode creative");
+        TestRunner::check(r_good_custom.ok, "short attached + custom validator + bool no ok");
+        TestRunner::check_eq_int(r_good_custom.context.get_int("port"), 8080, "attached short int");
+        TestRunner::check(r_good_custom.context.was_explicit("port"), "explicit port tracked");
+        TestRunner::check(!r_good_custom.context.get_bool("pvp"), "bool no parsed as false");
+        TestRunner::check_eq_str(r_good_custom.context.get_string("mode"), "creative", "choice override");
+    }
+
+    private static void test_flags_clusters_count_negation_and_sentinel() {
+        CommandApp app = new CommandApp("run");
+        app.register(
+            new Command("build")
+                .arg(Arg::flag("release").short_name('r'))
+                .arg(Arg::flag("color").short_name('c').negatable(true).default_value("true"))
+                .arg(Arg::count_flag("verbose").short_name('v'))
+                .arg(Arg::string_arg("target"))
+        );
+
+        CliResult r1 = app.dispatch("build -rvv --no-color foo");
+        TestRunner::check(r1.ok, "cluster + count + negation ok");
+        TestRunner::check(r1.context.get_bool("release"), "cluster -r");
+        TestRunner::check_eq_int(r1.context.get_count("verbose"), 2, "cluster -vv count=2");
+        TestRunner::check(!r1.context.get_bool("color"), "negatable --no-color");
+        TestRunner::check_eq_str(r1.context.get_string("target"), "foo", "positional after flags");
+
+        CliResult r2 = app.dispatch("build -- --not-a-flag");
+        TestRunner::check(r2.ok, "sentinel -- ok");
+        TestRunner::check_eq_str(r2.context.get_string("target"), "--not-a-flag", "sentinel treats flag as pos");
+
+        CliResult r_dup = app.dispatch("build -r -r");
+        TestRunner::check(!r_dup.ok, "duplicate non-count flag rejected");
+    }
+
+    private static void test_list_variadic_and_map() {
+        CommandApp app = new CommandApp("pack");
+        app.register(
+            new Command("add")
+                .arg(Arg::list_arg("tags").short_name('t').flag_only().delimiter(','))
+                .arg(Arg::map_arg("env").short_name('D'))
+                .arg(Arg::list_arg("files").variadic(true))
+        );
+
+        CliResult r1 = app.dispatch("pack add -t alpha,beta --tags gamma -D HOST=localhost -D PORT=8080 a.slx b.slx");
+        TestRunner::check(!r1.ok, "command name mismatch sanity check");
+
+        CliResult r2 = app.dispatch("add -t alpha,beta --tags gamma -D HOST=localhost -D PORT=8080 a.slx b.slx");
+        TestRunner::check(r2.ok, "list + map + variadic ok");
+        List<string> tags = r2.context.get_list("tags");
+        TestRunner::check_eq_int(tags.size(), 3, "list delimiter + repeat size");
+        TestRunner::check_eq_str(tags.get(0), "alpha", "list item 0");
+        TestRunner::check_eq_str(tags.get(1), "beta", "list item 1");
+        TestRunner::check_eq_str(tags.get(2), "gamma", "list item 2");
+
+        CliMap env = r2.context.get_map("env");
+        TestRunner::check_eq_int(env.size(), 2, "map size 2");
+        TestRunner::check_eq_str(env.get("HOST"), "localhost", "map HOST");
+        TestRunner::check_eq_str(env.get("PORT"), "8080", "map PORT");
+        TestRunner::check_eq_str(env.get_or_default("MISSING", "fallback"), "fallback", "map fallback");
+
+        List<string> files = r2.context.get_list("files");
+        TestRunner::check_eq_int(files.size(), 2, "variadic files size 2");
+        TestRunner::check_eq_str(files.get(0), "a.slx", "variadic file 0");
+        TestRunner::check_eq_str(files.get(1), "b.slx", "variadic file 1");
+
+        CliResult r_bad_map = app.dispatch("add -D INVALID");
+        TestRunner::check(!r_bad_map.ok, "invalid map entry rejected");
+    }
+
+    private static void test_path_validation() {
+        CommandApp app = new CommandApp("fs");
+        app.register(
+            new Command("inspect")
+                .arg(Arg::path_arg("manifest").is_file().extension(".yaml"))
+                .arg(Arg::path_arg("dir").is_dir())
+                .arg(Arg::path_arg("any_existing").exists())
+        );
+
+        CliResult r_ok = app.dispatch("inspect manifest.yaml src manifest.yaml");
+        TestRunner::check(r_ok.ok, "valid existing file/dir/extension ok");
+        TestRunner::check_eq_str(r_ok.context.get_path("manifest"), "manifest.yaml", "path value");
+
+        CliResult r_missing = app.dispatch("inspect does_not_exist.yaml src manifest.yaml");
+        TestRunner::check(!r_missing.ok, "missing file rejected");
+
+        CliResult r_bad_ext = app.dispatch("inspect src/lib.slx src manifest.yaml");
+        TestRunner::check(!r_bad_ext.ok, "wrong extension rejected");
+
+        CliResult r_not_dir = app.dispatch("inspect manifest.yaml manifest.yaml manifest.yaml");
+        TestRunner::check(!r_not_dir.ok, "file passed as dir rejected");
+    }
+
+    private static void test_groups_conflicts_requires() {
+        ArgGroup fmt_group = new ArgGroup("format")
+            .add("json")
+            .add("yaml")
+            .exclusive(true)
+            .require_one(true);
+        CommandApp app = new CommandApp("exp");
+        app.register(
+            new Command("out")
+                .arg(Arg::flag("json"))
+                .arg(Arg::flag("yaml"))
+                .arg(Arg::flag("pretty").requires("json"))
+                .arg(Arg::flag("raw").conflicts_with("pretty"))
+                .group(fmt_group)
+        );
+
+        CliResult r_none = app.dispatch("out");
+        TestRunner::check(!r_none.ok, "group require_one fails when empty");
+
+        CliResult r_both = app.dispatch("out --json --yaml");
+        TestRunner::check(!r_both.ok, "group mutually_exclusive fails when both");
+
+        CliResult r_req_fail = app.dispatch("out --yaml --pretty");
+        TestRunner::check(!r_req_fail.ok, "requires fails without dependency");
+
+        CliResult r_conflict = app.dispatch("out --json --pretty --raw");
+        TestRunner::check(!r_conflict.ok, "conflicts_with fails");
+
+        CliResult r_ok = app.dispatch("out --json --pretty");
+        TestRunner::check(r_ok.ok, "valid group + requires ok");
+    }
+
+    private static void test_help_version_fuzzy_and_complete() {
+        CommandApp app = new CommandApp("solixcube").about("Voxel sandbox").version("0.2.0").prefix("/");
+        app.register(
+            new Command("spawn")
+                .add_alias("sp")
+                .about("Spawn entity")
+                .arg(Arg::string_arg("kind").required(true).help("Entity type"))
+                .arg(Arg::int_arg("count").short_name('c').default_value("1").help("How many"))
+        );
+
+        CliResult r_help = app.dispatch("/spawn --help");
+        TestRunner::check(r_help.ok && r_help.help_shown && !r_help.executed, "subcommand help flag");
+        TestRunner::check(TestRunner::contains_str(r_help.output, "[pos 0]"), "help includes pos order");
+        TestRunner::check(TestRunner::contains_str(r_help.output, "[required]"), "help includes required");
+        TestRunner::check(TestRunner::contains_str(r_help.output, "[default: 1]"), "help includes default");
+
+        CliResult r_app_help = app.dispatch("/help");
+        TestRunner::check(r_app_help.ok && r_app_help.help_shown, "app help");
+        TestRunner::check(TestRunner::contains_str(r_app_help.output, "/spawn"), "app help includes prefix");
+
+        CliResult r_ver = app.dispatch("/--version");
+        TestRunner::check(r_ver.ok && r_ver.version_shown, "app version");
+        TestRunner::check(TestRunner::contains_str(r_ver.output, "0.2.0"), "version contains 0.2.0");
+
+        CliResult r_fuzzy_cmd = app.dispatch("/spawm pig");
+        TestRunner::check(!r_fuzzy_cmd.ok, "fuzzy unknown cmd fails");
+        TestRunner::check(TestRunner::contains_str(r_fuzzy_cmd.error, "spawn"), "fuzzy suggests spawn");
+
+        CliResult r_fuzzy_flag = app.dispatch("/spawn pig --cunt 2");
+        TestRunner::check(!r_fuzzy_flag.ok, "fuzzy unknown flag fails");
+        TestRunner::check(TestRunner::contains_str(r_fuzzy_flag.error, "--count"), "fuzzy suggests --count");
+
+        List<string> cmd_comp = app.complete("/sp");
+        TestRunner::check(cmd_comp.size() == 2, "complete /sp returns spawn and sp");
+
+        List<string> flag_comp = app.complete("/spawn --c");
+        TestRunner::check(flag_comp.size() == 1 && flag_comp.get(0) == "--count", "complete --c returns --count");
+
+        // dispatch_args for OS argv
+        string[] argv = new string[3];
+        argv[0] = "spawn";
+        argv[1] = "sheep";
+        argv[2] = "-c3";
+        CliResult r_argv = app.dispatch_args(argv);
+        TestRunner::check(r_argv.ok, "dispatch_args ok");
+        TestRunner::check_eq_str(r_argv.context.get_string("kind"), "sheep", "argv kind");
+        TestRunner::check_eq_int(r_argv.context.get_int("count"), 3, "argv count");
+    }
+
+    public static int32 test() {
+        TestRunner::s_passed = 0;
+        TestRunner::s_failed = 0;
+
+        TestRunner::test_lexer_quotes_escapes_and_errors();
+        TestRunner::test_ordered_args_and_flag_override();
+        TestRunner::test_subcommands_and_aliases();
+        TestRunner::test_types_defaults_ranges_choices_and_validator();
+        TestRunner::test_flags_clusters_count_negation_and_sentinel();
+        TestRunner::test_list_variadic_and_map();
+        TestRunner::test_path_validation();
+        TestRunner::test_groups_conflicts_requires();
+        TestRunner::test_help_version_fuzzy_and_complete();
+
+        Console::println("solix-cli tests: " + TestRunner::s_passed + " passed, " + TestRunner::s_failed + " failed");
+        if (TestRunner::s_failed > 0) {
+            return 1;
+        }
+        return 0;
+    }
+}

@@ -1,0 +1,5 @@
+package solix_cli;
+
+public class SolixCliInfo {
+    public static string VERSION = "0.1.0";
+}

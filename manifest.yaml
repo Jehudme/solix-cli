@@ -1,0 +1,43 @@
+vars:
+  sources: &sources
+    - src
+  dependencies: &dependencies
+    solix:
+      version: "4.0.0"
+      profile: release
+      visibility: public
+      github: "Jehudme/solix-standart"
+
+configuration:
+  name: "solix_cli"
+  version: "0.1.0"
+  description: "CLI11-inspired command, subcommand, and argument parser library for Solix"
+  license: "Apache-2.0"
+  authors: []
+
+profiles:
+  release:
+    kind: library
+    optimization_level: 3
+    sources: *sources
+    platforms:
+      - universal
+    dependencies: *dependencies
+
+  debug:
+    kind: library
+    optimization_level: 0
+    sources: *sources
+    platforms:
+      - host
+    dependencies: *dependencies
+
+  test:
+    entrypoint: "TestRunner::test"
+    optimization_level: 0
+    sources:
+      - src
+      - tests
+    platforms:
+      - host
+    dependencies: *dependencies

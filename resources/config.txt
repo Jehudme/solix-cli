@@ -1,0 +1,1 @@
+# Solix resources directory for solix_cli
