@@ -2,7 +2,6 @@ package solix_cli;
 
 import solix.collections.List;
 import solix.core.String;
-import solix.core.StringBuilder;
 
 public class LexResult {
     public bool ok;
@@ -56,7 +55,7 @@ public class CliLexer {
                 break;
             }
 
-            StringBuilder current = new StringBuilder();
+            string current = "";
             bool has_token = false;
             bool in_single = false;
             bool in_double = false;
@@ -70,7 +69,7 @@ public class CliLexer {
                     if (ch == '\'') {
                         in_single = false;
                     } else {
-                        current.append_char(ch);
+                        current = current + CliLexer::char_to_str(ch);
                     }
                     has_token = true;
                     idx = idx + 1;
@@ -78,20 +77,20 @@ public class CliLexer {
                     if (ch == '\\' && idx + 1 < length) {
                         char next_ch = input[idx + 1];
                         if (next_ch == 'n') {
-                            current.append_char('\n');
+                            current = current + "\n";
                         } else if (next_ch == 't') {
-                            current.append_char('\t');
+                            current = current + "\t";
                         } else if (next_ch == 'r') {
-                            current.append_char('\r');
+                            current = current + "\r";
                         } else {
-                            current.append_char(next_ch);
+                            current = current + CliLexer::char_to_str(next_ch);
                         }
                         idx = idx + 2;
                     } else if (ch == '"') {
                         in_double = false;
                         idx = idx + 1;
                     } else {
-                        current.append_char(ch);
+                        current = current + CliLexer::char_to_str(ch);
                         idx = idx + 1;
                     }
                     has_token = true;
@@ -105,11 +104,11 @@ public class CliLexer {
                         has_token = true;
                         idx = idx + 1;
                     } else if (ch == '\\' && idx + 1 < length) {
-                        current.append_char(input[idx + 1]);
+                        current = current + CliLexer::char_to_str(input[idx + 1]);
                         has_token = true;
                         idx = idx + 2;
                     } else {
-                        current.append_char(ch);
+                        current = current + CliLexer::char_to_str(ch);
                         has_token = true;
                         idx = idx + 1;
                     }
@@ -120,7 +119,7 @@ public class CliLexer {
                 return LexResult::failure("Unclosed quote in command input");
             }
             if (has_token) {
-                tokens.add(current.to_string().data);
+                tokens.add(current);
             }
         }
         return LexResult::success(tokens);
@@ -184,13 +183,14 @@ public class CliLexer {
         if (start_idx >= end_idx) {
             return "";
         }
-        StringBuilder builder = new StringBuilder();
-        int32 idx = start_idx;
-        while (idx < end_idx) {
-            builder.append_char(text[idx]);
+        int32 count = end_idx - start_idx;
+        char[] buf = new char[count];
+        int32 idx = 0;
+        while (idx < count) {
+            buf[idx] = text[start_idx + idx];
             idx = idx + 1;
         }
-        return builder.to_string().data;
+        return new String(buf).data;
     }
 
     public static int32 index_of_char(string text, char target) {
@@ -215,9 +215,7 @@ public class CliLexer {
     }
 
     public static string char_to_str(char ch) {
-        StringBuilder builder = new StringBuilder();
-        builder.append_char(ch);
-        return builder.to_string().data;
+        return new String(ch).data;
     }
 
     public static List<string> split_by_char(string text, char delimiter) {

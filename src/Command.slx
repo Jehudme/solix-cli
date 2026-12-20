@@ -1,7 +1,6 @@
 package solix_cli;
 
 import solix.collections.List;
-import solix.core.StringBuilder;
 import solix.io.Directory;
 import solix.io.File;
 
@@ -720,130 +719,113 @@ public class Command {
     }
 
     public string render_help(string full_path) {
-        StringBuilder sb = new StringBuilder();
+        string out = "";
         if (this.about_text.length > 0) {
-            sb.append(this.about_text);
-            sb.append_char('\n');
+            out = out + this.about_text + "\n";
         }
-        sb.append("Usage: ");
-        sb.append(full_path.length > 0 ? full_path : this.name);
+        out = out + "Usage: " + (full_path.length > 0 ? full_path : this.name);
         if (this.subcommands.size() > 0) {
-            sb.append(" <COMMAND>");
+            out = out + " <COMMAND>";
         }
         int32 idx = 0;
         while (idx < this.args.size()) {
             Arg current = this.args.get(idx);
             if (current.is_positional) {
-                sb.append_char(' ');
+                out = out + " ";
                 if (current.is_required) {
-                    sb.append("<");
-                    sb.append(current.value_name_text);
+                    out = out + "<" + current.value_name_text;
                     if (current.is_variadic) {
-                        sb.append("...");
+                        out = out + "...";
                     }
-                    sb.append(">");
+                    out = out + ">";
                 } else {
-                    sb.append("[");
-                    sb.append(current.value_name_text);
+                    out = out + "[" + current.value_name_text;
                     if (current.is_variadic) {
-                        sb.append("...");
+                        out = out + "...";
                     }
-                    sb.append("]");
+                    out = out + "]";
                 }
             }
             idx = idx + 1;
         }
-        sb.append(" [OPTIONS]\n");
+        out = out + " [OPTIONS]\n";
 
         if (this.subcommands.size() > 0) {
-            sb.append("\nCommands:\n");
+            out = out + "\nCommands:\n";
             idx = 0;
             while (idx < this.subcommands.size()) {
                 Command child = this.subcommands.get(idx);
-                sb.append("  ");
-                sb.append(child.name);
+                out = out + "  " + child.name;
                 if (child.aliases.size() > 0) {
-                    sb.append(" (aliases: ");
+                    out = out + " (aliases: ";
                     int32 a_idx = 0;
                     while (a_idx < child.aliases.size()) {
                         if (a_idx > 0) {
-                            sb.append(", ");
+                            out = out + ", ";
                         }
-                        sb.append(child.aliases.get(a_idx));
+                        out = out + child.aliases.get(a_idx);
                         a_idx = a_idx + 1;
                     }
-                    sb.append(")");
+                    out = out + ")";
                 }
                 if (child.about_text.length > 0) {
-                    sb.append(" - ");
-                    sb.append(child.about_text);
+                    out = out + " - " + child.about_text;
                 }
-                sb.append_char('\n');
+                out = out + "\n";
                 idx = idx + 1;
             }
         }
 
         if (this.args.size() > 0) {
-            sb.append("\nArguments & Options:\n");
+            out = out + "\nArguments & Options:\n";
             int32 pos_order = 0;
             idx = 0;
             while (idx < this.args.size()) {
                 Arg current = this.args.get(idx);
-                sb.append("  ");
+                out = out + "  ";
                 if (current.short_flag.length > 0) {
-                    sb.append("-");
-                    sb.append(current.short_flag);
-                    sb.append(", ");
+                    out = out + "-" + current.short_flag + ", ";
                 }
-                sb.append("--");
-                sb.append(current.long_flag);
+                out = out + "--" + current.long_flag;
                 if (current.aliases.size() > 0) {
                     int32 a_idx = 0;
                     while (a_idx < current.aliases.size()) {
-                        sb.append(", --");
-                        sb.append(current.aliases.get(a_idx));
+                        out = out + ", --" + current.aliases.get(a_idx);
                         a_idx = a_idx + 1;
                     }
                 }
                 if (current.takes_value()) {
-                    sb.append(" <");
-                    sb.append(current.value_name_text);
-                    sb.append(">");
+                    out = out + " <" + current.value_name_text + ">";
                 }
                 if (current.is_positional) {
-                    sb.append(" [pos ");
-                    sb.append_int(pos_order);
-                    sb.append("]");
+                    out = out + " [pos " + pos_order + "]";
                     pos_order = pos_order + 1;
                 }
                 if (current.is_required) {
-                    sb.append(" [required]");
+                    out = out + " [required]";
                 }
                 if (current.has_default && current.action_kind != ArgAction::Count) {
-                    sb.append(" [default: ");
-                    sb.append(current.default_val);
-                    sb.append("]");
+                    out = out + " [default: " + current.default_val + "]";
                 }
                 if (current.allowed_choices.size() > 0) {
-                    sb.append(" [choices: ");
+                    out = out + " [choices: ";
                     int32 ch_idx = 0;
                     while (ch_idx < current.allowed_choices.size()) {
                         if (ch_idx > 0) {
-                            sb.append("|");
+                            out = out + "|";
                         }
-                        sb.append(current.allowed_choices.get(ch_idx));
+                        out = out + current.allowed_choices.get(ch_idx);
                         ch_idx = ch_idx + 1;
                     }
-                    sb.append("]");
+                    out = out + "]";
                 }
                 if (current.help_text.length > 0) {
-                    sb.append("  ");
-                    sb.append(current.help_text);
+                    out = out + "  " + current.help_text;
                 }
-                sb.append_char('\n');
+                out = out + "\n";
                 idx = idx + 1;
             }
         }
-        return sb.to_string().data;
+        return out;
     }
 }

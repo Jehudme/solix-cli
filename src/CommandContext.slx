@@ -1,7 +1,6 @@
 package solix_cli;
 
 import solix.collections.List;
-import solix.core.StringBuilder;
 
 public class CliMapEntry {
     public string key;
@@ -119,8 +118,8 @@ public class CommandContext {
     public List<string> extra_positionals;
 
     private List<ArgValueSlot> slots;
-    private StringBuilder output_buffer;
-    private StringBuilder error_buffer;
+    private string output_buffer;
+    private string error_buffer;
 
     public CommandContext(
         string cmd_name,
@@ -134,8 +133,8 @@ public class CommandContext {
         this.raw_args = args_list;
         this.extra_positionals = new List<string>();
         this.slots = new List<ArgValueSlot>();
-        this.output_buffer = new StringBuilder();
-        this.error_buffer = new StringBuilder();
+        this.output_buffer = "";
+        this.error_buffer = "";
     }
 
     private ArgValueSlot find_slot(string arg_id) {
@@ -319,24 +318,24 @@ public class CommandContext {
     }
 
     public void reply(string line) {
-        if (this.output_buffer.length() > 0) {
-            this.output_buffer.append_char('\n');
+        if (this.output_buffer.length > 0) {
+            this.output_buffer = this.output_buffer + "\n";
         }
-        this.output_buffer.append(line);
+        this.output_buffer = this.output_buffer + line;
     }
 
     public void reply_error(string line) {
-        if (this.error_buffer.length() > 0) {
-            this.error_buffer.append_char('\n');
+        if (this.error_buffer.length > 0) {
+            this.error_buffer = this.error_buffer + "\n";
         }
-        this.error_buffer.append(line);
+        this.error_buffer = this.error_buffer + line;
     }
 
     public string get_output() {
-        return this.output_buffer.to_string().data;
+        return this.output_buffer;
     }
 
     public string get_error_output() {
-        return this.error_buffer.to_string().data;
+        return this.error_buffer;
     }
 }

@@ -1,7 +1,6 @@
 package solix_cli;
 
 import solix.collections.List;
-import solix.core.StringBuilder;
 
 public class CommandApp {
     public string app_name;
@@ -238,43 +237,37 @@ public class CommandApp {
     }
 
     public string render_help() {
-        StringBuilder sb = new StringBuilder();
-        sb.append(this.app_name);
+        string out = this.app_name;
         if (this.app_version.length > 0) {
-            sb.append(" ");
-            sb.append(this.app_version);
+            out = out + " " + this.app_version;
         }
-        sb.append_char('\n');
+        out = out + "\n";
         if (this.app_about.length > 0) {
-            sb.append(this.app_about);
-            sb.append_char('\n');
+            out = out + this.app_about + "\n";
         }
-        sb.append("\nCommands:\n");
+        out = out + "\nCommands:\n";
         int32 idx = 0;
         while (idx < this.commands.size()) {
             Command cmd = this.commands.get(idx);
-            sb.append("  ");
-            sb.append(this.command_prefix);
-            sb.append(cmd.name);
+            out = out + "  " + this.command_prefix + cmd.name;
             if (cmd.aliases.size() > 0) {
-                sb.append(" (aliases: ");
+                out = out + " (aliases: ";
                 int32 a_idx = 0;
                 while (a_idx < cmd.aliases.size()) {
                     if (a_idx > 0) {
-                        sb.append(", ");
+                        out = out + ", ";
                     }
-                    sb.append(cmd.aliases.get(a_idx));
+                    out = out + cmd.aliases.get(a_idx);
                     a_idx = a_idx + 1;
                 }
-                sb.append(")");
+                out = out + ")";
             }
             if (cmd.about_text.length > 0) {
-                sb.append(" - ");
-                sb.append(cmd.about_text);
+                out = out + " - " + cmd.about_text;
             }
-            sb.append_char('\n');
+            out = out + "\n";
             idx = idx + 1;
         }
-        return sb.to_string().data;
+        return out;
     }
 }
