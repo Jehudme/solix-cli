@@ -33,11 +33,20 @@ profiles:
     dependencies: *dependencies
 
   test:
-    entrypoint: "TestRunner::test"
     optimization_level: 0
+    strip_dead_code: false
     sources:
       - src
       - tests
     platforms:
       - host
-    dependencies: *dependencies
+    dependencies:
+      solix:
+        version: "4.0.1"
+        profile: release
+        visibility: public
+        github: "Jehudme/solix-standart"
+      solix_test:
+        version: "0.1.0"
+        profile: release
+        github: "Jehudme/solix-test"

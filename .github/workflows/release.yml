@@ -53,7 +53,9 @@ jobs:
 
       - name: Run Solix tests
         shell: bash
-        run: solix test
+        run: |
+          solix build --profile test
+          solix run --profile test
 
       - name: Prepare versioned release asset
         id: pkg
