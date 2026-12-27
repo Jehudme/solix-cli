@@ -20,13 +20,13 @@ public class SolixCliTests {
     public static void test_lexer_quotes_escapes_and_errors() {
         LexResult ok_res = CliLexer::tokenize("say \"hello world\" 'single quoted' a\\ b \"line\\nbreak\" \"\"");
         Assert::is_true(ok_res.ok, "lexer ok");
-        Assert::eq(ok_res.tokens.size(), 6, "lexer token count");
-        Assert::eq(ok_res.tokens.get(0), "say", "lexer tok 0");
-        Assert::eq(ok_res.tokens.get(1), "hello world", "lexer double quotes");
-        Assert::eq(ok_res.tokens.get(2), "single quoted", "lexer single quotes");
-        Assert::eq(ok_res.tokens.get(3), "a b", "lexer backslash space");
-        Assert::eq(ok_res.tokens.get(4), "line\nbreak", "lexer escape newline");
-        Assert::eq(ok_res.tokens.get(5), "", "lexer empty quoted");
+        Assert::eq(ok_res.tokens.length, 6, "lexer token count");
+        Assert::eq(ok_res.tokens[0], "say", "lexer tok 0");
+        Assert::eq(ok_res.tokens[1], "hello world", "lexer double quotes");
+        Assert::eq(ok_res.tokens[2], "single quoted", "lexer single quotes");
+        Assert::eq(ok_res.tokens[3], "a b", "lexer backslash space");
+        Assert::eq(ok_res.tokens[4], "line\nbreak", "lexer escape newline");
+        Assert::eq(ok_res.tokens[5], "", "lexer empty quoted");
 
         LexResult bad_res = CliLexer::tokenize("say \"unclosed");
         Assert::is_false(bad_res.ok, "lexer rejects unclosed double quote");
@@ -237,11 +237,11 @@ public class SolixCliTests {
 
         CliResult r2 = app.dispatch("add -t alpha,beta --tags gamma -D HOST=localhost -D PORT=8080 a.slx b.slx");
         Assert::is_true(r2.ok, "list + map + variadic ok");
-        List<string> tags = r2.context.get_list("tags");
-        Assert::eq(tags.size(), 3, "list delimiter + repeat size");
-        Assert::eq(tags.get(0), "alpha", "list item 0");
-        Assert::eq(tags.get(1), "beta", "list item 1");
-        Assert::eq(tags.get(2), "gamma", "list item 2");
+        string[] tags = r2.context.get_list("tags");
+        Assert::eq(tags.length, 3, "list delimiter + repeat size");
+        Assert::eq(tags[0], "alpha", "list item 0");
+        Assert::eq(tags[1], "beta", "list item 1");
+        Assert::eq(tags[2], "gamma", "list item 2");
 
         CliMap env = r2.context.get_map("env");
         Assert::eq(env.size(), 2, "map size 2");
@@ -249,10 +249,10 @@ public class SolixCliTests {
         Assert::eq(env.get("PORT"), "8080", "map PORT");
         Assert::eq(env.get_or_default("MISSING", "fallback"), "fallback", "map fallback");
 
-        List<string> files = r2.context.get_list("files");
-        Assert::eq(files.size(), 2, "variadic files size 2");
-        Assert::eq(files.get(0), "a.slx", "variadic file 0");
-        Assert::eq(files.get(1), "b.slx", "variadic file 1");
+        string[] files = r2.context.get_list("files");
+        Assert::eq(files.length, 2, "variadic files size 2");
+        Assert::eq(files[0], "a.slx", "variadic file 0");
+        Assert::eq(files[1], "b.slx", "variadic file 1");
 
         Assert::is_false(app.dispatch("add -D INVALID").ok, "invalid map entry rejected");
     }
@@ -339,11 +339,11 @@ public class SolixCliTests {
         Assert::is_false(r_fuzzy_flag.ok, "fuzzy unknown flag fails");
         Assert::is_true(SolixCliTests::contains_str(r_fuzzy_flag.error, "--count"), "fuzzy suggests --count");
 
-        List<string> cmd_comp = app.complete("/sp");
-        Assert::eq(cmd_comp.size(), 2, "complete /sp returns spawn and sp");
+        string[] cmd_comp = app.complete("/sp");
+        Assert::eq(cmd_comp.length, 2, "complete /sp returns spawn and sp");
 
-        List<string> flag_comp = app.complete("/spawn --c");
-        Assert::is_true(flag_comp.size() == 1 && flag_comp.get(0) == "--count", "complete --c returns --count");
+        string[] flag_comp = app.complete("/spawn --c");
+        Assert::is_true(flag_comp.length == 1 && flag_comp[0] == "--count", "complete --c returns --count");
 
         string[] argv = new string[3];
         argv[0] = "spawn";

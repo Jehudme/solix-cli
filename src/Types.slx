@@ -32,7 +32,7 @@ public enum PathCheck {
 
 public class ArgGroup {
     public string name;
-    public List<string> member_ids;
+    List<string> member_ids;
     public bool mutually_exclusive;
     public bool required_one;
 

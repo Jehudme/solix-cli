@@ -7,7 +7,7 @@ public class CommandApp {
     public string app_about;
     public string app_version;
     public string command_prefix;
-    public List<Command> commands;
+    List<Command> commands;
     public void(*)(CommandContext) fallback_handler;
 
     public CommandApp(string name) {
@@ -91,26 +91,11 @@ public class CommandApp {
         if (!lex.ok) {
             return CliResult::failure(this.app_name, lex.error, 2);
         }
-        return this.dispatch_internal(lex.tokens, line);
+        return this.dispatch_internal(CliLexer::array_to_list(lex.tokens), line);
     }
 
     public CliResult dispatch_args(string[] args) {
-        List<string> list = new List<string>();
-        if (args != null) {
-            int32 idx = 0;
-            while (idx < args.length) {
-                list.add(args[idx]);
-                idx = idx + 1;
-            }
-        }
-        return this.dispatch_internal(list, "");
-    }
-
-    public CliResult dispatch_list(List<string> args) {
-        if (args == null) {
-            return this.dispatch_internal(new List<string>(), "");
-        }
-        return this.dispatch_internal(args, "");
+        return this.dispatch_internal(CliLexer::array_to_list(args), "");
     }
 
     private CliResult dispatch_internal(List<string> tokens, string raw_input) {
@@ -139,7 +124,7 @@ public class CommandApp {
 
         Command cmd = this.find_command(first);
         if (cmd == null) {
-            string closest = CliLexer::find_closest_match(first, this.collect_command_names(), 2);
+            string closest = CliLexer::find_closest_match(first, CliLexer::list_to_array(this.collect_command_names()), 2);
             string msg = "Unknown command '" + first + "'";
             if (closest.length > 0) {
                 msg = msg + ". Did you mean '" + closest + "'?";
@@ -149,10 +134,10 @@ public class CommandApp {
         return cmd.parse_and_execute(tokens, 1, cmd.name, raw_input, this.app_version);
     }
 
-    public List<string> complete(string partial_line) {
+    public string[] complete(string partial_line) {
         List<string> suggestions = new List<string>();
         if (partial_line == null) {
-            return suggestions;
+            return new string[0];
         }
         string input = partial_line;
         if (this.command_prefix.length > 0 && CliLexer::starts_with(input, this.command_prefix)) {
@@ -161,11 +146,11 @@ public class CommandApp {
         bool trailing_space = input.length > 0 && CliLexer::is_whitespace(input[input.length - 1]);
         LexResult lex = CliLexer::tokenize(input);
         if (!lex.ok) {
-            return suggestions;
+            return new string[0];
         }
 
-        if (lex.tokens.size() == 0 || (lex.tokens.size() == 1 && !trailing_space)) {
-            string stem = lex.tokens.size() == 1 ? lex.tokens.get(0) : "";
+        if (lex.tokens.length == 0 || (lex.tokens.length == 1 && !trailing_space)) {
+            string stem = lex.tokens.length == 1 ? lex.tokens[0] : "";
             int32 idx = 0;
             while (idx < this.commands.size()) {
                 Command cmd = this.commands.get(idx);
@@ -182,20 +167,20 @@ public class CommandApp {
                 }
                 idx = idx + 1;
             }
-            return suggestions;
+            return CliLexer::list_to_array(suggestions);
         }
 
-        Command active = this.find_command(lex.tokens.get(0));
+        Command active = this.find_command(lex.tokens[0]);
         if (active == null) {
-            return suggestions;
+            return new string[0];
         }
         int32 cursor = 1;
-        while (cursor < lex.tokens.size()) {
-            bool is_last = cursor + 1 == lex.tokens.size();
+        while (cursor < lex.tokens.length) {
+            bool is_last = cursor + 1 == lex.tokens.length;
             if (is_last && !trailing_space) {
                 break;
             }
-            Command child = active.find_subcommand(lex.tokens.get(cursor));
+            Command child = active.find_subcommand(lex.tokens[cursor]);
             if (child == null) {
                 break;
             }
@@ -203,7 +188,7 @@ public class CommandApp {
             cursor = cursor + 1;
         }
 
-        string stem = trailing_space ? "" : lex.tokens.get(lex.tokens.size() - 1);
+        string stem = trailing_space ? "" : lex.tokens[lex.tokens.length - 1];
         if (CliLexer::starts_with(stem, "--")) {
             string flag_stem = CliLexer::substring(stem, 2, stem.length);
             int32 a_idx = 0;
@@ -222,7 +207,7 @@ public class CommandApp {
                 }
                 a_idx = a_idx + 1;
             }
-            return suggestions;
+            return CliLexer::list_to_array(suggestions);
         }
 
         int32 s_idx = 0;
@@ -233,7 +218,7 @@ public class CommandApp {
             }
             s_idx = s_idx + 1;
         }
-        return suggestions;
+        return CliLexer::list_to_array(suggestions);
     }
 
     public string render_help() {

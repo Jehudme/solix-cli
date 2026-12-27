@@ -6,7 +6,7 @@ public class Arg {
     public string id;
     public string long_flag;
     public string short_flag;
-    public List<string> aliases;
+    List<string> aliases;
     public string help_text;
     public string value_name_text;
     public ArgKind kind;
@@ -19,7 +19,7 @@ public class Arg {
     public bool is_variadic;
     public bool has_delimiter;
     public char list_delimiter;
-    public List<string> allowed_choices;
+    List<string> allowed_choices;
     public bool has_int_range;
     public int64 min_int;
     public int64 max_int;
@@ -32,8 +32,8 @@ public class Arg {
     public int32 min_length;
     public bool has_max_len;
     public int32 max_length;
-    public List<string> conflict_ids;
-    public List<string> require_ids;
+    List<string> conflict_ids;
+    List<string> require_ids;
     public string(*)(string) custom_validator;
 
     public Arg(string arg_id, ArgKind arg_kind) {

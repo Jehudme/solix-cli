@@ -61,21 +61,21 @@ public class CliMap {
         return fallback;
     }
 
-    public List<string> keys() {
-        List<string> result = new List<string>();
+    public string[] keys() {
+        string[] result = new string[this.entries.size()];
         int32 idx = 0;
         while (idx < this.entries.size()) {
-            result.add(this.entries.get(idx).key);
+            result[idx] = this.entries.get(idx).key;
             idx = idx + 1;
         }
         return result;
     }
 
-    public List<string> values() {
-        List<string> result = new List<string>();
+    public string[] values() {
+        string[] result = new string[this.entries.size()];
         int32 idx = 0;
         while (idx < this.entries.size()) {
-            result.add(this.entries.get(idx).value);
+            result[idx] = this.entries.get(idx).value;
             idx = idx + 1;
         }
         return result;
@@ -92,7 +92,7 @@ public class ArgValueSlot {
     public float64 float_val;
     public bool bool_val;
     public int32 count_val;
-    public List<string> list_val;
+    List<string> list_val;
     public CliMap map_val;
 
     public ArgValueSlot(string arg_id) {
@@ -114,14 +114,14 @@ public class CommandContext {
     public string command_name;
     public string command_path;
     public string raw_input;
-    public List<string> raw_args;
-    public List<string> extra_positionals;
+    List<string> raw_args;
+    List<string> extra_positionals;
 
     private List<ArgValueSlot> slots;
     private string output_buffer;
     private string error_buffer;
 
-    public CommandContext(
+    CommandContext(
         string cmd_name,
         string cmd_path,
         string raw_line,
@@ -297,12 +297,20 @@ public class CommandContext {
         return 0;
     }
 
-    public List<string> get_list(string arg_id) {
+    public string[] get_raw_args() {
+        return CliLexer::list_to_array(this.raw_args);
+    }
+
+    public string[] get_extra_positionals() {
+        return CliLexer::list_to_array(this.extra_positionals);
+    }
+
+    public string[] get_list(string arg_id) {
         ArgValueSlot slot = this.find_slot(arg_id);
         if (slot != null && slot.list_val != null) {
-            return slot.list_val;
+            return CliLexer::list_to_array(slot.list_val);
         }
-        return new List<string>();
+        return new string[0];
     }
 
     public CliMap get_map(string arg_id) {

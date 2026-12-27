@@ -8,10 +8,10 @@ public class Command {
     public string name;
     public string about_text;
     public string version_text;
-    public List<string> aliases;
-    public List<Arg> args;
-    public List<Command> subcommands;
-    public List<ArgGroup> groups;
+    List<string> aliases;
+    List<Arg> args;
+    List<Command> subcommands;
+    List<ArgGroup> groups;
     public bool subcommand_required;
     public bool allow_extra_positionals;
     public void(*)(CommandContext) handler;
@@ -231,10 +231,10 @@ public class Command {
 
         if (spec.kind == ArgKind::ListKind) {
             if (spec.has_delimiter) {
-                List<string> split_items = CliLexer::split_by_char(raw_val, spec.list_delimiter);
+                string[] split_items = CliLexer::split_by_char(raw_val, spec.list_delimiter);
                 int32 s_idx = 0;
-                while (s_idx < split_items.size()) {
-                    string item_val = split_items.get(s_idx);
+                while (s_idx < split_items.length) {
+                    string item_val = split_items[s_idx];
                     string err = Command::validate_scalar_string(spec, item_val);
                     if (err.length > 0) {
                         return err;
@@ -476,7 +476,7 @@ public class Command {
         return "";
     }
 
-    public CliResult parse_and_execute(
+    CliResult parse_and_execute(
         List<string> tokens,
         int32 start_idx,
         string full_path,
@@ -539,7 +539,7 @@ public class Command {
                 }
 
                 if (matched == null) {
-                    string closest = CliLexer::find_closest_match(flag_name, this.collect_long_flag_names(), 2);
+                    string closest = CliLexer::find_closest_match(flag_name, CliLexer::list_to_array(this.collect_long_flag_names()), 2);
                     string msg = "Unknown flag '--" + flag_name + "'";
                     if (closest.length > 0) {
                         msg = msg + ". Did you mean '--" + closest + "'?";
@@ -659,7 +659,7 @@ public class Command {
             int32 slot_idx = this.next_unfilled_positional(ctx);
             if (slot_idx < 0) {
                 if (this.subcommands.size() > 0 && idx == start_idx) {
-                    string closest_sub = CliLexer::find_closest_match(tok, this.collect_subcommand_names(), 2);
+                    string closest_sub = CliLexer::find_closest_match(tok, CliLexer::list_to_array(this.collect_subcommand_names()), 2);
                     string msg = "Unknown subcommand '" + tok + "'";
                     if (closest_sub.length > 0) {
                         msg = msg + ". Did you mean '" + closest_sub + "'?";

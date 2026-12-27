@@ -3,10 +3,10 @@ version = 1
 
 [packages.solix]
 name = "solix"
-version = "4.0.1"
+version = "4.0.2"
 github = "Jehudme/solix-standart"
 profile = "release"
-sha256 = "d7ccdc12072843233c29df9719483128152432e52540ad474133ee0c61adf63b"
+sha256 = "8f77bcf53d5f678893366011f4f3e8cc2229fd09c99c6c7b3c71bb647b4ff2eb"
 
 [packages.solix_test]
 name = "solix_test"
