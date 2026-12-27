@@ -47,6 +47,6 @@ profiles:
         visibility: public
         github: "Jehudme/solix-standart"
       solix_test:
-        version: "0.1.0"
+        version: "0.1.1"
         profile: release
         github: "Jehudme/solix-test"
