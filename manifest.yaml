@@ -10,7 +10,7 @@ vars:
 
 configuration:
   name: "solix_cli"
-  version: "0.1.1"
+  version: "0.1.2"
   description: "CLI11-inspired command, subcommand, and argument parser library for Solix"
   license: "Apache-2.0"
   authors: []
