@@ -10,7 +10,7 @@ sha256 = "8f77bcf53d5f678893366011f4f3e8cc2229fd09c99c6c7b3c71bb647b4ff2eb"
 
 [packages.solix_test]
 name = "solix_test"
-version = "0.1.1"
+version = "0.1.2"
 github = "Jehudme/solix-test"
 profile = "release"
-sha256 = "b2097fa67607c89d06185e2f08aff675cf0e610873be15d7df2fe375653f65e7"
+sha256 = "38025c311f881b65cfa70c5685c335488fac1387cf8b11102d0cd4af158ebd7e"
