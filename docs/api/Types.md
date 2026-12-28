@@ -1,7 +1,7 @@
 # Types
 
 > **Package:** `solix_cli`  
-> **Source:** [src/Types.slx](file:///home/jehud/Projects/solix-cli/src/Types.slx)
+> **Source:** `src/Types.slx`
 
 ## Overview
 

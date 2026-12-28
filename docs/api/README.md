@@ -2,7 +2,7 @@
 
 > **Package:** `solix_cli`  
 > **Manifest Version:** `0.2.0` (`SolixCliInfo.VERSION` = `"0.1.0"` — see note below)  
-> **Source Root:** [src/](file:///home/jehud/Projects/solix-cli/src/)  
+> **Source Root:** `src/`  
 > **License:** Apache-2.0
 
 ## Overview
@@ -17,7 +17,7 @@ Key design characteristics:
 - **Zero-dependency core:** Only standard library types (`solix.collections.List`, `solix.core.String`, `solix.io.File`, `solix.io.Directory`) are imported.
 
 > [!NOTE]
-> `manifest.yaml` declares package version `"0.2.0"`, while [lib.slx](file:///home/jehud/Projects/solix-cli/src/lib.slx#L3-L5) defines `SolixCliInfo.VERSION = "0.1.0"`. Check which value you expect if you display the library version programmatically.
+> `manifest.yaml` declares package version `"0.2.0"`, while `src/lib.slx` (lines 3–5) defines `SolixCliInfo.VERSION = "0.1.0"`. Check which value you expect if you display the library version programmatically.
 
 ## Architecture
 
@@ -47,13 +47,13 @@ flowchart LR
 
 | Module | Source | Key Public Types | Responsibility |
 | :--- | :--- | :--- | :--- |
-| [Types](file:///home/jehud/Projects/solix-cli/docs/api/Types.md) | [Types.slx](file:///home/jehud/Projects/solix-cli/src/Types.slx) | `ArgKind`, `ArgAction`, `PathCheck`, `ArgGroup`, `CliResult` | Core enums, argument grouping constraints, and structured dispatch results. |
-| [Lexer](file:///home/jehud/Projects/solix-cli/docs/api/Lexer.md) | [Lexer.slx](file:///home/jehud/Projects/solix-cli/src/Lexer.slx) | `LexResult`, `KeyValueResult`, `CliLexer` | Shell-style quote-aware tokenizer, string utilities, typed value parsers, and Levenshtein fuzzy matcher. |
-| [Arg](file:///home/jehud/Projects/solix-cli/docs/api/Arg.md) | [Arg.slx](file:///home/jehud/Projects/solix-cli/src/Arg.slx) | `Arg` | Argument specification, factory constructors, fluent validation/binding modifiers, and matching helpers. |
-| [Command](file:///home/jehud/Projects/solix-cli/docs/api/Command.md) | [Command.slx](file:///home/jehud/Projects/solix-cli/src/Command.slx) | `Command` | Command/subcommand definitions, parsing engine, constraint validator, handler execution, and help renderer. |
-| [CommandContext](file:///home/jehud/Projects/solix-cli/docs/api/CommandContext.md) | [CommandContext.slx](file:///home/jehud/Projects/solix-cli/src/CommandContext.slx) | `CliMapEntry`, `CliMap`, `ArgValueSlot`, `CommandContext` | Typed runtime storage for parsed argument values, extra positionals, and buffered output/error replies. |
-| [CommandApp](file:///home/jehud/Projects/solix-cli/docs/api/CommandApp.md) | [CommandApp.slx](file:///home/jehud/Projects/solix-cli/src/CommandApp.slx) | `CommandApp` | Top-level application registry, prefix handling, dispatch entry points, tab completion, and app help rendering. |
-| `lib` | [lib.slx](file:///home/jehud/Projects/solix-cli/src/lib.slx) | `SolixCliInfo` | Package metadata constant (`public static string VERSION = "0.1.0";`). |
+| [Types](Types.md) | `src/Types.slx` | `ArgKind`, `ArgAction`, `PathCheck`, `ArgGroup`, `CliResult` | Core enums, argument grouping constraints, and structured dispatch results. |
+| [Lexer](Lexer.md) | `src/Lexer.slx` | `LexResult`, `KeyValueResult`, `CliLexer` | Shell-style quote-aware tokenizer, string utilities, typed value parsers, and Levenshtein fuzzy matcher. |
+| [Arg](Arg.md) | `src/Arg.slx` | `Arg` | Argument specification, factory constructors, fluent validation/binding modifiers, and matching helpers. |
+| [Command](Command.md) | `src/Command.slx` | `Command` | Command/subcommand definitions, parsing engine, constraint validator, handler execution, and help renderer. |
+| [CommandContext](CommandContext.md) | `src/CommandContext.slx` | `CliMapEntry`, `CliMap`, `ArgValueSlot`, `CommandContext` | Typed runtime storage for parsed argument values, extra positionals, and buffered output/error replies. |
+| [CommandApp](CommandApp.md) | `src/CommandApp.slx` | `CommandApp` | Top-level application registry, prefix handling, dispatch entry points, tab completion, and app help rendering. |
+| `lib` | `src/lib.slx` | `SolixCliInfo` | Package metadata constant (`public static string VERSION = "0.1.0";`). |
 
 ## Package Metadata (`lib.slx`)
 

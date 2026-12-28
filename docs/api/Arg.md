@@ -1,7 +1,7 @@
 # Arg
 
 > **Package:** `solix_cli`  
-> **Source:** [src/Arg.slx](file:///home/jehud/Projects/solix-cli/src/Arg.slx)
+> **Source:** `src/Arg.slx`
 
 ## Overview
 

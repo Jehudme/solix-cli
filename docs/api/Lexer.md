@@ -1,7 +1,7 @@
 # Lexer
 
 > **Package:** `solix_cli`  
-> **Source:** [src/Lexer.slx](file:///home/jehud/Projects/solix-cli/src/Lexer.slx)
+> **Source:** `src/Lexer.slx`
 
 ## Overview
 

@@ -1,7 +1,7 @@
 # CommandContext
 
 > **Package:** `solix_cli`  
-> **Source:** [src/CommandContext.slx](file:///home/jehud/Projects/solix-cli/src/CommandContext.slx)
+> **Source:** `src/CommandContext.slx`
 
 ## Overview
 

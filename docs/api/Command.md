@@ -1,7 +1,7 @@
 # Command
 
 > **Package:** `solix_cli`  
-> **Source:** [src/Command.slx](file:///home/jehud/Projects/solix-cli/src/Command.slx)
+> **Source:** `src/Command.slx`
 
 ## Overview
 
