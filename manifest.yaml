@@ -3,14 +3,14 @@ vars:
     - src
   dependencies: &dependencies
     solix:
-      version: "4.0.2"
+      version: "4.0.3"
       profile: release
       visibility: private
       github: "Jehudme/solix-standart"
 
 configuration:
   name: "solix_cli"
-  version: "0.2.0"
+  version: "0.2.1"
   description: "CLI11-inspired command, subcommand, and argument parser library for Solix"
   license: "Apache-2.0"
   authors: []
@@ -42,7 +42,7 @@ profiles:
       - host
     dependencies:
       solix:
-        version: "4.0.2"
+        version: "4.0.3"
         profile: release
         visibility: private
         github: "Jehudme/solix-standart"
