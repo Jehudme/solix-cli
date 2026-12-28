@@ -1,15 +1,25 @@
-# 01. Getting Started with `solix-cli`
+# 01. Getting Started
 
 > [!TIP]
-> `solix-cli` is a CLI11-inspired command, subcommand, flag, and argument parser for Solix — usable for both OS command-line apps (`dispatch_args`) and in-game/REPL slash commands (`prefix("/")` + `dispatch`).
+> `solix-cli` is a general-purpose, CLI11-inspired command-line parser for Solix. Use `dispatch_args(args)` for standard OS CLI tools, or `dispatch(line)` for interactive REPLs and command consoles.
 
 ## 1. Add the Dependency
 
-Declare `solix_cli` under `profiles.<name>.dependencies:` in `manifest.yaml`:
+Declare `solix_cli` inside `manifest.yaml` under each profile's `dependencies:`:
 
 ```yaml
+configuration:
+  name: my_tool
+  version: "0.1.0"
+  license: Apache-2.0
+
 profiles:
   release:
+    entrypoint: Main::main
+    sources:
+      - src
+    platforms:
+      - universal
     dependencies:
       solix_cli:
         version: "0.2.0"
@@ -17,28 +27,28 @@ profiles:
         github: "Jehudme/solix-cli"
 ```
 
-## 2. Build Your First Command
+## 2. Build a Standard OS CLI App
 
 ```solix
-package demo;
+package my_tool;
 
 import solix.io.Console;
 import solix_cli.*;
 
 public class Main {
-    public static int32 main() {
-        CommandApp app = new CommandApp("greeter")
-            .about("Friendly greeting CLI")
+    public static int32 main(string[] args) {
+        CommandApp app = new CommandApp("my_tool")
+            .about("Greet someone from the command line")
             .version("1.0.0");
 
         app.register(
-            new Command("hello")
-                .about("Say hello to someone")
-                .arg(Arg::string_arg("name").required(true).help("Person to greet"))
-                .arg(Arg::flag("loud").short_name('l').help("Use uppercase greeting"))
+            new Command("greet")
+                .about("Print a greeting")
+                .arg(Arg::string_arg("name").required(true).help("Recipient name"))
+                .arg(Arg::flag("shout").short_name('s').help("Print in uppercase"))
                 .on_execute((CommandContext ctx) => {
                     string name = ctx.get_string("name");
-                    if (ctx.get_bool("loud")) {
+                    if (ctx.get_bool("shout")) {
                         ctx.reply("HELLO, " + name + "!");
                     } else {
                         ctx.reply("Hello, " + name + ".");
@@ -46,24 +56,34 @@ public class Main {
                 })
         );
 
-        CliResult res = app.dispatch("hello Ada -l");
-        if (res.ok && res.executed) {
+        CliResult res = app.dispatch_args(args);
+        if (!res.ok) {
+            Console::error("error: " + res.error);
+            return 1;
+        }
+        if (res.context != null && res.context.output != null) {
             Console::println(res.context.output);
-        } else if (!res.ok) {
-            Console::println("Error: " + res.error);
         }
         return 0;
     }
 }
 ```
 
-## 3. Core Building Blocks
+```bash
+solix run -- greet Ada -s
+```
 
-- **`CommandApp`** — top-level registry holding commands, prefix, version, help/completion generation, and `dispatch(...)` / `dispatch_args(...)`.
-- **`Command`** — defines a command name, aliases, help text, arguments, nested subcommands, and `on_execute` callback.
-- **`Arg`** — fluent builder for positional args, flags, options, counts, lists, maps, defaults, choices, ranges, and validators.
-- **`CommandContext`** — per-invocation parsed values (`get_string`, `get_int`, `get_float`, `get_bool`, etc.) and `reply(...)` output.
-- **`CliLexer`** — quote- and escape-aware tokenizer used by `dispatch(string)`.
+**Expected Output:**
+```text
+HELLO, Ada!
+```
+
+## 3. Understanding `CliResult`
+
+Every `dispatch` / `dispatch_args` call creates an isolated `CommandContext` and returns a `CliResult`:
+- **`res.ok == false`** — lexing, routing, or validation failed; display `res.error`.
+- **`res.ok == true && res.executed == false`** — built-in output (such as `--help` or `--version`) was produced without running a handler.
+- **`res.ok == true && res.executed == true`** — the matched command's `on_execute` callback ran; read any messages appended with `ctx.reply(...)` from `res.context.output`.
 
 > [!NOTE]
-> Every call to `app.dispatch(...)` creates a fresh `CommandContext`, so parsing state never leaks across repeated invocations.
+> `dispatch_args(args)` skips `command_prefix` matching automatically, making it safe for normal OS `argv` arrays.
